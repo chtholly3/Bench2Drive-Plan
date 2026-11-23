@@ -1,4 +1,3 @@
-# Native PLUTO feature recipe; annotation reads are supplied by the shared pipeline.
 from __future__ import annotations
 import math, os, json, pickle, warnings, logging, copy
 from pathlib import Path
@@ -15,131 +14,9 @@ from scipy import ndimage
 import cv2
 from b2d_plan.scene_pipeline.enums import TrafficLightStatusType
 logger = logging.getLogger(__name__)
-from .geometry import *
+from b2d_plan.scene_pipeline.geometry import *
+
 class PlutoRecipe:
-
-    def is_two_wheeler(self, type_id):
-        type_id = type_id.lower()
-        keywords = ['bicycle', 'bike', 'gazelle', 'diamondback', 'century', 'ninja', 'harley', 'low_rider', 'yzf', 'zx125', 'vespa']
-        return 'vehicle' in type_id and any((key in type_id for key in keywords))
-
-    def is_open(self, id):
-        if self.door_open == 1 and id == '56761':
-            return 1
-        if self.door_open == 2 and id == '45851':
-            return 1
-        if self.door_open == 3 and id == '3696':
-            return 1
-        return 0
-
-    def get_agent_features(self, idx):
-        T = 101
-        max_agents = 64
-        agent_list = []
-        id_list = []
-        id_dict = {}
-        ego_id = None
-        with self._open_annotation(self._log_file[idx], 'rt', encoding='utf-8') as gz_file:
-            anno = json.load(gz_file)
-            for dic in anno['bounding_boxes']:
-                if dic['class'] == 'ego_vehicle':
-                    ego_id = dic['id']
-                    continue
-                if dic['class'] == 'traffic_light':
-                    continue
-                if dic['class'] == 'traffic_sign':
-                    continue
-                id = dic['id']
-                if id not in id_list:
-                    id_list.append(id)
-                    agent_list.append(dic)
-        agent_list = sorted(agent_list, key=lambda x: x['distance'])[:max_agents]
-        N = len(agent_list)
-        for i, agent in enumerate(agent_list):
-            id_dict[agent['id']] = i + 1
-        id_dict[ego_id] = 0
-        position = np.zeros((N + 1, T, 2), dtype=np.float64)
-        heading = np.zeros((N + 1, T), dtype=np.float64)
-        velocity = np.zeros((N + 1, T, 2), dtype=np.float64)
-        shape = np.zeros((N + 1, T, 2), dtype=np.float64)
-        category = np.zeros((N + 1,), dtype=np.int8)
-        valid_mask = np.zeros((N + 1, T), dtype=np.bool_)
-        polygon = [None] * (N + 1)
-        st = max(0, idx - 20)
-        ed = min(len(self._log_file), idx + 81)
-        for t in range(st, ed):
-            with self._open_annotation(self._log_file[t], 'rt', encoding='utf-8') as gz_file:
-                anno = json.load(gz_file)
-                for dic in anno['bounding_boxes']:
-                    id = dic['id']
-                    if id not in id_list and id != ego_id:
-                        continue
-                    rid = id_dict[id]
-                    tt = t - idx + 20
-                    position[rid, tt, 0] = dic['location'][0]
-                    position[rid, tt, 1] = -dic['location'][1]
-                    heading[rid, tt] = -math.radians(dic['rotation'][2])
-                    velocity[rid, tt, 0] = dic['speed'] * np.cos(heading[rid, tt])
-                    velocity[rid, tt, 1] = dic['speed'] * np.sin(heading[rid, tt])
-                    shape[rid, tt, 0] = dic['extent'][1] * 2
-                    shape[rid, tt, 1] = dic['extent'][0] * 2
-                    valid_mask[rid, tt] = True
-                    if t == idx:
-                        type_id = dic['type_id']
-                        if self.is_two_wheeler(type_id):
-                            category[rid] = 3
-                        elif self.is_open(dic['id']):
-                            category[rid] = 5
-                        elif 'ambulance' in type_id or 'firetruck' in type_id:
-                            category[rid] = 4
-                        else:
-                            category[rid] = self.interested_objects_types.index(dic['class'])
-                        polygon_point = []
-                        for i in range(0, 8, 2):
-                            polygon_point.append((dic['world_cord'][i][0], -dic['world_cord'][i][1]))
-                        polygon[rid] = Polygon(polygon_point)
-        agent_features = {'position': position, 'heading': heading, 'velocity': velocity, 'shape': shape, 'category': category, 'valid_mask': valid_mask}
-        agent_tokens = [dic['id'] for dic in agent_list]
-        agent_tokens = ['ego'] + agent_tokens
-        return (agent_features, agent_tokens, polygon)
-
-    def process_tls(self, anno):
-        for dic in anno['bounding_boxes']:
-            if dic['class'] == 'traffic_light' and dic['affects_ego'] == True:
-                point = [(dic['trigger_volume_location'][0], -dic['trigger_volume_location'][1])]
-                lane_keys = get_keys_for_points_in_polygons(point, self.lane_polygons, self.lane_tree)[0]
-                if dic['state'] == 0:
-                    for lane_key in lane_keys:
-                        self.tls[lane_key] = TrafficLightStatusType.RED
-
-    def get_static(self, idx):
-        data_list = []
-        radius = 120.0
-        with self._open_annotation(self._log_file[idx], 'rt', encoding='utf-8') as gz_file:
-            anno = json.load(gz_file)
-            for dic in anno['bounding_boxes']:
-                if dic['class'] != 'traffic_sign':
-                    continue
-                type_id = dic['type_id']
-                if 'static.prop' not in type_id:
-                    continue
-                dis = dic['distance']
-                if dis > radius:
-                    continue
-                type_id = type_id.lower()
-                if 'barrier' in type_id:
-                    category = 1.0
-                elif 'cone' in type_id:
-                    category = 2.0
-                else:
-                    category = 3.0
-                heading = np.radians(dic['rotation'][2])
-                data_list.append([dic['location'][0], -dic['location'][1], -heading, dic['extent'][1] * 2, dic['extent'][0] * 2, category])
-        if len(data_list) > 0:
-            res = np.array(data_list, dtype=np.float64)
-            return {'position': res[:, :2], 'heading': res[:, 2], 'shape': res[:, 3:5], 'category': res[:, -1], 'valid_mask': np.ones(len(res), dtype=np.bool_)}
-        else:
-            return {'position': np.zeros((0, 2), dtype=np.float64), 'heading': np.zeros(0, dtype=np.float64), 'shape': np.zeros((0, 2), dtype=np.float64), 'category': np.zeros(0, dtype=np.float64), 'valid_mask': np.zeros(0, dtype=np.bool_)}
 
     def _get_crosswalk_edges(self, crosswalk, sample_points: int=21):
         bbox = shapely.minimum_rotated_rectangle(crosswalk)

@@ -2,25 +2,43 @@
 
 ## Shared scene record
 
-- Right-handed world coordinates: `(CARLA x, -CARLA y)`; yaw is negated and
-  converted to radians. Actor arrays are further transformed into the current
-  ego frame. `actors.size` is full `[length,width]` in metres.
-- Persistent actor IDs associate 21 observations at 10 Hz. Missing observations
-  are zero padded and have a false validity mask. No negative frame wraparound.
-- Actor histories expose position, yaw, velocity, acceleration, size, category,
-  and original type IDs. Native adapters preserve their own category encodings.
-- MapStore contains centerlines, left/right boundaries, successor topology,
-  crosswalks, per-lane speed limits and validity. Geometry stays in world RH
-  coordinates. STRtrees implement polygon intersection and containment queries.
-- Traffic signs/lights, static props, and near/far navigation fields are retained
-  from the annotation records. The native recipes implement their original
-  traffic-light association and one-hot/enum conventions.
-- `SceneRecord.targets()` returns 80 future local `[x,y,yaw]` poses plus validity;
-  padded tail poses repeat the last valid pose. Labels are never input fields.
+Public scene geometry uses CARLA world left-handed coordinates, in metres. Yaw
+is CARLA yaw in radians; velocity and acceleration follow the same world axes.
+Adapters convert both position/vector axes and yaw to their model conventions.
+Full box size is `[length,width,height]`, not half extent.
 
-Native algorithms consume the same shared map context and annotation accessor.
-They intentionally retain distinct temporal sampling, categories, and native
-normalization rather than silently forcing all five models to use one encoding.
+`ScenePipeline` loads a town map and builds its geometry/indexes once. Route
+initialization reads ego poses and associates the route with lanes. `frame(i)`
+associates the current dynamic actor IDs with 21 observations at 10 Hz. There is
+no distance or top-K cap in the shared history. Actors no longer present at i
+are not added merely because they existed earlier. Missing observations have a
+false validity mask. Acceleration is a backward velocity difference, with zero
+for invalid adjacent observations.
+
+Decompressed annotations and parsed observations each have a route-local
+128-frame LRU cache. Overlapping history windows reuse parsed frames and match
+actors by ID; final history arrays are built for each requested frame. The LRU
+is a preprocessing optimization, not the on-disk training cache.
+
+`SceneFrame` stores ego, dynamic actors, static objects, lights/signs, ego state,
+and navigation. `lane_rules` associates nearby lane IDs with traffic-light
+state/ID and speed-limit value/validity. Light association follows the baseline
+trigger-volume containment and affects-ego conventions; it is not a new traffic
+rule engine. Unassociated lights remain UNKNOWN and missing limits are invalid.
+MapStore retains town-level centerlines, boundaries, successors and crosswalks,
+with STRtrees for containment/intersection. SceneRecord references this map;
+it does not copy it per frame. Its map_elements field contains nearby IDs.
+
+`raw_annotation()` is an explicit escape hatch for additional planners. None of
+the five included adapters calls it. Native category encodings, sorting,
+sampling, and feature construction operate on the shared structured data.
+Future labels are built only when requested for offline training; shared
+`targets()` returns world-LH ego poses with validity, and adapters convert them.
+Do not use labels as inference inputs.
+
+Full-data statistics: 1,000 routes and 247,656 frames; current dynamic actors
+including ego have mean 12.99, median 11, P95 27, P99 38 and maximum 55. See
+[complete statistics](actor_statistics.json) and `scripts/actor_statistics.py`.
 
 ## Five native formats
 
@@ -43,6 +61,9 @@ PLUTO's native map token construction retains its own full-lane sampling. These
 are model-specific choices, not a global change to every model's map input.
 
 ## Training integration
+
+The ready-to-run cache readers and launchers are documented in [training.md](training.md). They preserve the upstream model/loss APIs while replacing raw-data loading.
+
 
 PLUTO: wrap tensor-converted inputs in the upstream `PlutoFeature`. For the
 original training objective, restore `agent.target`, append the future validity
@@ -99,7 +120,7 @@ is preserved, not silently harmonized.
 ## Inference and trajectory outputs
 
 Create records with `include_targets=False` and an explicit planned
-`route_world`. Native actor histories are limited to the current observation.
+`route_world`. Actor histories use only observations at or before the current frame.
 The package accepts Bench2Drive-format simulator snapshots; CARLA collection,
 synchronization, actor filtering policy, and control execution remain in the
 agent wrapper. This package does not supply an alternate simulator protocol.

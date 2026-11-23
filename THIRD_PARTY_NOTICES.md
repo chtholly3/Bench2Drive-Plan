@@ -1,6 +1,6 @@
 # Third-party provenance
 
-The numerical and text feature recipes in `b2d_plan/_native` were extracted from
+The numerical and text feature recipes in `b2d_plan/adapters/` and `b2d_plan/scene_pipeline/` were extracted from
 the local Bench2Drive-Plan adaptations of the following projects:
 
 - PLUTO: https://github.com/jchengai/pluto

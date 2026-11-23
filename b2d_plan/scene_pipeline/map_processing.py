@@ -15,7 +15,7 @@ from scipy import ndimage
 import cv2
 from b2d_plan.scene_pipeline.enums import TrafficLightStatusType
 logger = logging.getLogger(__name__)
-from .geometry import *
+from b2d_plan.scene_pipeline.geometry import *
 class MapRecipe:
 
     def _init_speed_limit_lookup(self, map_id) -> None:

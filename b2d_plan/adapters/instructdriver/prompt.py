@@ -1,4 +1,3 @@
-# Native model-specific feature recipe, separated from paths and dataset setup.
 from __future__ import annotations
 import math, os, json, pickle, warnings, logging, copy
 from pathlib import Path
@@ -15,6 +14,7 @@ from scipy import ndimage
 import cv2
 from b2d_plan.scene_pipeline.enums import TrafficLightStatusType
 logger = logging.getLogger(__name__)
+
 def create_lane_polygon(left_boundary: LineString, right_boundary: LineString) -> Polygon:
     left_coords = list(left_boundary.coords)
     right_coords = list(right_boundary.coords)
@@ -216,192 +216,6 @@ class LanguageRecipe:
     def round_vertices(self, vertices):
         return [self.round_list(point) for point in vertices]
 
-    def is_two_wheeler(self, type_id):
-        type_id = type_id.lower()
-        keywords = ['bicycle', 'bike', 'gazelle', 'diamondback', 'century', 'ninja', 'harley', 'low_rider', 'yzf', 'zx125', 'vespa']
-        return 'vehicle' in type_id and any((key in type_id for key in keywords))
-
-    def is_open(self, id):
-        if self.door_open == 1 and id == '56761':
-            return 1
-        if self.door_open == 2 and id == '45851':
-            return 1
-        if self.door_open == 3 and id == '3696':
-            return 1
-        return 0
-
-    def get_agent_features(self, idx):
-        max_agents = 10
-        agent_list = []
-        id_list = []
-        ego_id = None
-        with self._open_annotation(self._log_file[idx], 'rt', encoding='utf-8') as gz_file:
-            anno = json.load(gz_file)
-            for dic in anno['bounding_boxes']:
-                if dic['class'] == 'ego_vehicle':
-                    ego_id = dic['id']
-                    continue
-                if dic['class'] == 'traffic_light':
-                    continue
-                if dic['class'] == 'traffic_sign':
-                    continue
-                id = dic['id']
-                if id not in id_list:
-                    id_list.append(id)
-                    agent_list.append(dic)
-        agent_list = sorted(agent_list, key=lambda x: x['distance'])[:max_agents]
-        N = len(agent_list)
-        agents_category = []
-        agents_shapes = []
-        agents_poses = []
-        agents_velocitys = []
-        agents_predictions = []
-        for i, agent in enumerate(agent_list):
-            type_id = agent['type_id']
-            if self.is_two_wheeler(type_id):
-                agents_category.append('Bicycle')
-            elif self.is_open(agent['id']):
-                agents_category.append('Vehicle with an open door')
-            elif 'ambulance' in type_id or 'firetruck' in type_id:
-                agents_category.append('Emergency vehicle')
-            elif type_id == 'walker':
-                agents_category.append('Walker')
-            else:
-                agents_category.append('Vehicle')
-            order = [0, 2, 6, 4]
-            polygon_point = []
-            for i in order:
-                polygon_point.append((agent['world_cord'][i][0], -agent['world_cord'][i][1]))
-            agents_shapes.append(polygon_point)
-            heading = -math.radians(agent['rotation'][2])
-            xm = agent['location'][0]
-            ym = -agent['location'][1]
-            agents_poses.append((xm, ym, heading))
-            vx = agent['speed'] * np.cos(heading)
-            vy = agent['speed'] * np.sin(heading)
-            agents_velocitys.append((vx, vy))
-            agents_predictions.append([xm + vx * self.predict_second, ym + vy * self.predict_second])
-        return (agents_category, agents_shapes, agents_poses, agents_velocitys, agents_predictions)
-
-    def get_static(self, idx):
-        static_category = []
-        static_shapes = []
-        static_poses = []
-        radius = 30.0
-        max_static = 5
-        with self._open_annotation(self._log_file[idx], 'rt', encoding='utf-8') as gz_file:
-            anno = json.load(gz_file)
-            for dic in anno['bounding_boxes']:
-                if dic['class'] != 'traffic_sign':
-                    continue
-                type_id = dic['type_id']
-                if 'static.prop' not in type_id:
-                    continue
-                dis = dic['distance']
-                if dis > radius:
-                    continue
-                type_id = type_id.lower()
-                if 'barrier' in type_id:
-                    static_category.append('Barrier')
-                elif 'cone' in type_id:
-                    static_category.append('Cone')
-                else:
-                    static_category.append('Obstacle')
-                heading = np.radians(dic['rotation'][2])
-                cr_pose = (dic['location'][0], -dic['location'][1], -heading)
-                static_poses.append(cr_pose)
-                static_shapes.append(self.get_rectangle_from_pose(cr_pose, dic['extent'][1] * 2, dic['extent'][0] * 2))
-        return (static_category[:max_static], static_shapes[:max_static], static_poses[:max_static])
-
-    def get_agent_features2(self, idx):
-        max_agents = 10
-        agent_list = []
-        id_list = []
-        ego_id = None
-        with self._open_annotation(self._log_file[idx], 'rt', encoding='utf-8') as gz_file:
-            anno = json.load(gz_file)
-            for dic in anno['bounding_boxes']:
-                if dic['class'] == 'ego_vehicle':
-                    ego_id = dic['id']
-                    continue
-                if dic['class'] == 'traffic_light':
-                    continue
-                if dic['class'] == 'traffic_sign':
-                    continue
-                id = dic['id']
-                if id not in id_list:
-                    id_list.append(id)
-                    agent_list.append(dic)
-        agent_list = sorted(agent_list, key=lambda x: x['distance'])[:max_agents]
-        N = len(agent_list)
-        agents_category = []
-        agents_shapes = []
-        agents_poses = []
-        for i, agent in enumerate(agent_list):
-            type_id = agent['type_id']
-            if self.is_two_wheeler(type_id):
-                agents_category.append('Bicycle')
-            elif self.is_open(agent['id']):
-                agents_category.append('Vehicle with an open door')
-            elif 'ambulance' in type_id or 'firetruck' in type_id:
-                agents_category.append('Emergency vehicle')
-            elif type_id == 'walker':
-                agents_category.append('Walker')
-            else:
-                agents_category.append('Vehicle')
-            order = [0, 2, 6, 4]
-            polygon_point = []
-            for i in order:
-                polygon_point.append((agent['world_cord'][i][0], -agent['world_cord'][i][1]))
-            agents_shapes.append(polygon_point)
-            heading = -math.radians(agent['rotation'][2])
-            xm = agent['location'][0]
-            ym = -agent['location'][1]
-            agents_poses.append((xm, ym, heading))
-        max_static = 5
-        static_cnt = 0
-        with self._open_annotation(self._log_file[idx], 'rt', encoding='utf-8') as gz_file:
-            anno = json.load(gz_file)
-            for dic in anno['bounding_boxes']:
-                if static_cnt >= max_static:
-                    break
-                if dic['class'] != 'traffic_sign':
-                    continue
-                type_id = dic['type_id']
-                if 'static.prop' not in type_id:
-                    continue
-                dis = dic['distance']
-                if dis > 30.0:
-                    continue
-                type_id = type_id.lower()
-                if 'barrier' in type_id:
-                    agents_category.append('Barrier')
-                elif 'cone' in type_id:
-                    agents_category.append('Cone')
-                else:
-                    agents_category.append('Obstacle')
-                static_cnt += 1
-                heading = np.radians(dic['rotation'][2])
-                cr_pose = (dic['location'][0], -dic['location'][1], -heading)
-                agents_poses.append(cr_pose)
-                agents_shapes.append(self.get_rectangle_from_pose(cr_pose, dic['extent'][1] * 2, dic['extent'][0] * 2))
-        return (agents_poses, agents_shapes, agents_category)
-
-    def process_tls(self, anno):
-        for dic in anno['bounding_boxes']:
-            if dic['class'] == 'traffic_light' and dic['affects_ego'] == True:
-                point = [(dic['trigger_volume_location'][0], -dic['trigger_volume_location'][1])]
-                lane_keys = get_keys_for_points_in_polygons(point, self.lane_polygons, self.lane_tree)[0]
-                for lane_key in lane_keys:
-                    if dic['state'] == 0:
-                        self.tls[lane_key] = TrafficLightStatusType.RED
-                    elif dic['state'] == 1:
-                        self.tls[lane_key] = TrafficLightStatusType.GREEN
-                    elif dic['state'] == 2:
-                        self.tls[lane_key] = TrafficLightStatusType.YELLOW
-                    else:
-                        self.tls[lane_key] = TrafficLightStatusType.UNKNOWN
-
     def get_lane_ids_from_trajectory(self, dic1, dic2, trajectory, lane_tree) -> List[Any]:
         all_lanes = list(dic1.values())
         lane_ids = list(dic1.keys())
@@ -562,8 +376,7 @@ class LanguageRecipe:
         return {'x_left': x_left, 'y_left': y_left, 'x_right': x_right, 'y_right': y_right, 'distance': stop_distance}
 
     def get_input_for_iter(self, idx):
-        with self._open_annotation(self._log_file[idx], 'rt', encoding='utf-8') as gz_file:
-            anno = json.load(gz_file)
+        anno = self._frame_scalars()
         center_xy = (anno['bounding_boxes'][0]['location'][0], -anno['bounding_boxes'][0]['location'][1])
         center_angle = -math.radians(anno['bounding_boxes'][0]['rotation'][2])
         center_xy = np.array(center_xy)
@@ -706,8 +519,7 @@ class LanguageRecipe:
         return input_str
 
     def get_output_iter(self, idx):
-        with self._open_annotation(self._log_file[idx], 'rt', encoding='utf-8') as gz_file:
-            anno = json.load(gz_file)
+        anno = self._frame_scalars()
         center_xy = (anno['bounding_boxes'][0]['location'][0], -anno['bounding_boxes'][0]['location'][1])
         center_angle = -math.radians(anno['bounding_boxes'][0]['rotation'][2])
         center_xy = np.array(center_xy)

@@ -67,14 +67,14 @@ padding marker, and split construction. Training uses
 base model is actually Qwen2.5-1.5B-Instruct. The original scripts' filenames do
 not define the base model version.
 
-The LlamaFactory tree includes custom training behavior and must be audited as a
-separate trainer patch before releasing exact training reproduction. This package
-implements the data adapter, not a replacement SFT trainer.
+The launcher calls the LlamaFactory trainer, preserves the trajectory padding marker, and uses existing native support when present. An optional marker bridge is included for compatible installations; it does not change the language model.
 
 ## Explicit boundaries
 
 This repository is a prepared local release candidate for the scene pipeline
 and five adapters. It does not yet bundle trained model weights, final
-checkpoint provenance, full third-party networks, the custom LlamaFactory patch,
+checkpoint provenance, full third-party networks,
 or CARLA Leaderboard agents. The preprocessing verification is not a claim that
 all paper scores have been reproduced from this newly organized repository.
+
+The cache readers and launchers now cover all five training paths. A one-step forward/backward/optimizer/checkpoint check is recorded in training_verification.json. This does not resolve checkpoint-to-paper-score provenance.

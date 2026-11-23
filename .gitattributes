@@ -1,2 +1,2 @@
 # Keep the original prompt bytes, including its existing trailing spaces.
-b2d_plan/_native/instruction.txt whitespace=-blank-at-eol
+b2d_plan/adapters/instructdriver/instruction.txt whitespace=-blank-at-eol

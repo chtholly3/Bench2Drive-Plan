@@ -55,8 +55,7 @@ b2d-plan-preprocess \
 Select `pluto`, `diffusion`, `instructdriver`, `bev_mask`, or `bev_rgb` for
 model-specific output. Omit `--frame` to process the route; use `--stride` to
 subsample. Each output PKL has `inputs`, `targets`, and `format` fields, and the
-output directory includes a manifest. These PKLs are the new shared interface,
-not a drop-in replacement for every historical on-disk training cache.
+output directory includes a manifest. These PKLs contain only model features and supervision, without a copy of the town map, raw annotations, or the live ScenePipeline. The included training readers consume them directly.
 
 The two raster adapters also require `--raster-map data/raster_maps/Town01.h5`.
 For exact offline raster preprocessing, add `--stationary-policy full_log` with
@@ -87,9 +86,11 @@ diffusion_sample = DiffusionPlannerAdapter()(record)
 `ScenePipeline` also accepts a sequence of in-memory dictionaries with the
 Bench2Drive annotation schema. This is the interface for synchronized simulator
 snapshots from an agent. For inference, supply the planned route explicitly as
-`route_world` in right-handed world coordinates and use `include_targets=False`.
+`route_world` in CARLA left-handed world coordinates and use `include_targets=False`.
 An implicit route extracted from future recorded ego poses is allowed only for
 offline training. Future actor observations are never returned in `inputs`.
+
+See [training](docs/training.md) for the complete cached training workflow.
 
 See [adapter contracts](docs/adapters.md) for shapes, normalization, original
 training-cache exports, and trajectory conversion.
@@ -99,27 +100,24 @@ training-cache exports, and trajectory conversion.
 ```text
 b2d_plan/scene_pipeline/   shared records, map conversion, spatial queries
 b2d_plan/adapters/         five planner adapters and output-coordinate conversion
-b2d_plan/_native/          extracted model-specific feature algorithms
+b2d_plan/training/         cache readers and upstream training launchers
 configs/                  Diffusion Planner and LlamaFactory baseline settings
 scripts/                  static raster map and training-data export commands
 docs/                     data contracts, provenance, versions, validation
 ```
 
-The `_native` algorithms are extracted from the actual local baseline
-adaptations, with annotation I/O redirected to the common pipeline. They do not
-import the original local projects. Their sampling, feature conventions, and
-prompt templates are preserved rather than replaced with generic stand-ins.
+Model-specific feature algorithms live inside their adapter directories. Shared map algorithms live in scene_pipeline. The five adapters consume parsed scene fields, not raw annotations; their sampling, category encodings, geometry recipes, and prompts remain model-specific.
 
 ## Verification and release scope
 
-On one real Town01 frame, PLUTO, Diffusion Planner, and InstructDriver outputs
-match the original feature builders; both raster outputs are pixel-identical.
+After the structured-record refactor, PLUTO, Diffusion Planner, and InstructDriver outputs match their original feature builders on one real Town01 frame. Both raster outputs passed a pixel-parity check before this refactor. All five current training paths passed an actual one-step forward/backward/optimizer/checkpoint check.
 Reprocessing the raw Town01 map with legacy repairs reproduces all 124 lane
-geometries in the existing map cache. This is a preprocessing compatibility
-check, not a retraining or closed-loop score reproduction. Details:
+geometries in the existing map cache. These are preprocessing and training-integration checks, not full retraining or closed-loop score reproduction. Details:
 [verification](docs/verification.json).
 
 Before attaching paper scores to released weights, resolve the checkpoint-to-run
 mapping described in [source selection](docs/source_selection.md). Third-party
 network implementations remain subject to their own licenses; see
 [third-party notices](THIRD_PARTY_NOTICES.md).
+
+Shared scene coordinates remain CARLA world left-handed. Coordinate and yaw conversion belongs to each adapter. Actor counts and cache behavior are documented in [adapter contracts](docs/adapters.md).

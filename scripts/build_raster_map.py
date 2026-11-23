@@ -7,6 +7,6 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--map-cache',required=True)
 p.add_argument('--output',required=True)
 a=p.parse_args()
-m=MapStore.from_legacy_cache(a.map_cache)
+m=MapStore.from_legacy_cache(a.map_cache).right_handed()
 polygons=[create_lane_polygon(lane[1],lane[2]) for lane in m.lane_info.values()]
 generate_square_map_h5(polygons+list(m.crs_info.values()),list(m.lane_info.values()),a.output)

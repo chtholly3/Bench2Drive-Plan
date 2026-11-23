@@ -1,0 +1,38 @@
+{
+  "scope": "One real Town01 frame (index25); one optimizer step per model, no full training or closed-loop evaluation.",
+  "frame": "HardBreakRoute_Town01_Route32_Weather6",
+  "public_coordinates": "CARLA world left-handed; adapters handle position, velocity and yaw conversions",
+  "initialization": "PLUTO/Diffusion/raster random initialization; ResNet pretrained weights disabled for this integration check. InstructDriver local Qwen2.5-1.5B-Instruct with LoRA.",
+  "models": {
+    "pluto": {
+      "steps": 1,
+      "loss_approx": 25.0,
+      "forward_backward_optimizer_checkpoint": "passed",
+      "local_evidence": "/tmp/b2d-plan-pluto-step/checkpoints/last.ckpt"
+    },
+    "diffusion": {
+      "steps": 1,
+      "loss_approx": 3.59931,
+      "forward_backward_optimizer_checkpoint": "passed",
+      "local_evidence": "/tmp/b2d-plan-diffusion-step/training_log/diffusion-planner-training/2026-11-23-23:40:27/latest.pth"
+    },
+    "bev_mask": {
+      "steps": 1,
+      "loss_approx": 11.1192,
+      "forward_backward_optimizer_checkpoint": "passed",
+      "local_evidence": "/tmp/b2d-plan-mask-step/checkpoints/last.ckpt"
+    },
+    "bev_rgb": {
+      "steps": 1,
+      "loss_approx": 11.0568,
+      "forward_backward_optimizer_checkpoint": "passed",
+      "local_evidence": "/tmp/b2d-plan-rgb-step/checkpoints/last.ckpt"
+    },
+    "instructdriver": {
+      "steps": 1,
+      "loss_approx": 0.7937,
+      "forward_backward_optimizer_checkpoint": "passed",
+      "local_evidence": "/tmp/b2d-plan-instruct-step/model/checkpoint-1/trainer_state.json"
+    }
+  }
+}

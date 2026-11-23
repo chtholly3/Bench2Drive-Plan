@@ -1,0 +1,5 @@
+{
+  "model": {"dim":128,"state_channel":6,"polygon_channel":6,"history_channel":9,"history_steps":21,"future_steps":80,"encoder_depth":4,"decoder_depth":4,"drop_path":0.2,"dropout":0.1,"num_heads":4,"num_modes":12,"state_dropout":0.75,"use_ego_history":false,"state_attn_encoder":true,"use_hidden_proj":false},
+  "radius":120.0,"lr":0.00001,"weight_decay":0.0001,"epochs":25,"warmup_epochs":0,
+  "use_collision_loss":false,"use_contrast_loss":false,"regulate_yaw":false
+}

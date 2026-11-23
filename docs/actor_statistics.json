@@ -1,0 +1,148 @@
+{
+  "definition": "Unique current ego_vehicle/vehicle/walker IDs; includes ego; no distance or capacity cap. History is built for these current IDs.",
+  "routes": 1000,
+  "frames": 247656,
+  "max": 55,
+  "mean": 12.992295765093516,
+  "percentiles": {
+    "50": 11,
+    "90": 24,
+    "95": 27,
+    "99": 38
+  },
+  "actor_observations_by_class": {
+    "ego_vehicle": 247656,
+    "vehicle": 2953662,
+    "walker": 16302
+  },
+  "top_frames": [
+    {
+      "route": "TJunction_Town06_Route304_Weather18",
+      "frame": "00433.json.gz",
+      "actors_including_ego": 55,
+      "ego_vehicle": 1,
+      "vehicle": 54
+    },
+    {
+      "route": "TJunction_Town06_Route304_Weather18",
+      "frame": "00386.json.gz",
+      "actors_including_ego": 55,
+      "ego_vehicle": 1,
+      "vehicle": 54
+    },
+    {
+      "route": "TJunction_Town06_Route304_Weather18",
+      "frame": "00427.json.gz",
+      "actors_including_ego": 55,
+      "ego_vehicle": 1,
+      "vehicle": 54
+    },
+    {
+      "route": "TJunction_Town06_Route304_Weather18",
+      "frame": "00509.json.gz",
+      "actors_including_ego": 55,
+      "ego_vehicle": 1,
+      "vehicle": 54
+    },
+    {
+      "route": "TJunction_Town06_Route304_Weather18",
+      "frame": "00345.json.gz",
+      "actors_including_ego": 55,
+      "ego_vehicle": 1,
+      "vehicle": 54
+    },
+    {
+      "route": "PedestrianCrossing_Town13_Route718_Weather8",
+      "frame": "00386.json.gz",
+      "actors_including_ego": 54,
+      "ego_vehicle": 1,
+      "vehicle": 53
+    },
+    {
+      "route": "PedestrianCrossing_Town13_Route718_Weather8",
+      "frame": "00383.json.gz",
+      "actors_including_ego": 54,
+      "ego_vehicle": 1,
+      "vehicle": 53
+    },
+    {
+      "route": "PedestrianCrossing_Town13_Route718_Weather8",
+      "frame": "00385.json.gz",
+      "actors_including_ego": 54,
+      "ego_vehicle": 1,
+      "vehicle": 53
+    },
+    {
+      "route": "PedestrianCrossing_Town13_Route718_Weather8",
+      "frame": "00353.json.gz",
+      "actors_including_ego": 54,
+      "ego_vehicle": 1,
+      "vehicle": 53
+    },
+    {
+      "route": "PedestrianCrossing_Town13_Route718_Weather8",
+      "frame": "00389.json.gz",
+      "actors_including_ego": 54,
+      "ego_vehicle": 1,
+      "vehicle": 53
+    }
+  ],
+  "histogram": {
+    "1": 628,
+    "2": 1691,
+    "3": 4565,
+    "4": 6569,
+    "5": 12365,
+    "6": 12633,
+    "7": 19574,
+    "8": 22165,
+    "9": 20019,
+    "10": 14887,
+    "11": 16179,
+    "12": 13144,
+    "13": 11430,
+    "14": 8707,
+    "15": 11349,
+    "16": 7813,
+    "17": 8432,
+    "18": 6377,
+    "19": 5964,
+    "20": 3712,
+    "21": 4943,
+    "22": 4484,
+    "23": 3831,
+    "24": 5135,
+    "25": 4937,
+    "26": 3064,
+    "27": 2219,
+    "28": 1980,
+    "29": 1772,
+    "30": 1138,
+    "31": 925,
+    "32": 697,
+    "33": 445,
+    "34": 336,
+    "35": 400,
+    "36": 378,
+    "37": 245,
+    "38": 192,
+    "39": 359,
+    "40": 223,
+    "41": 61,
+    "42": 83,
+    "43": 130,
+    "44": 222,
+    "45": 163,
+    "46": 196,
+    "47": 104,
+    "48": 12,
+    "49": 43,
+    "50": 105,
+    "51": 180,
+    "52": 64,
+    "53": 206,
+    "54": 127,
+    "55": 54
+  },
+  "errors": []
+}

@@ -18,7 +18,7 @@ def main():
     p.add_argument('--legacy-map-repairs',action='store_true',help='Enable v0.0.3 duplicate/subset repairs')
     p.add_argument('--adapter',choices=['scene','pluto','diffusion','instructdriver','bev_mask','bev_rgb'],default='scene')
     p.add_argument('--raster-map',type=Path,help='Original town H5 map for the two raster baselines')
-    p.add_argument('--route-world',type=Path,help='Planned route in world RH coordinates, NPY [N,2 or 3]')
+    p.add_argument('--route-world',type=Path,help='Planned route in CARLA world LH coordinates, NPY [N,2 or 3]')
     p.add_argument('--include-targets',action='store_true',help='Training only: read future labels; allow offline route extraction')
     p.add_argument('--stationary-policy',choices=['observed','full_log'],default='observed')
     p.add_argument('--frame',type=int,help='Process just this zero-based frame index')
@@ -61,18 +61,18 @@ def main():
                                'successors':maps.next_lane.get(k,[]),
                                'speed_limit':maps.speed_limit.get(k,0.0),
                                'has_speed_limit':maps.has_speed_limit.get(k,False)} for k in r.map_elements['lane_ids']}
-                result={'inputs':{'ego_pose_world_rh':r.ego_pose,'ego_state':r.ego_state,
+                result={'inputs':{'ego_pose_carla_world':r.ego_pose,'ego_state':r.ego_state,
                                   'actors':r.actors,'static_objects':r.static_objects,
-                                  'traffic_rules':r.traffic_rules,'navigation':r.navigation,
-                                  'lanes_world_rh':lanes,'route_lane_ids':r.route_lane_ids,
-                                  'crosswalks_world_rh':{str(k):np.asarray(maps.crs_info[k].exterior.coords) for k in r.map_elements['crosswalk_ids']}},
-                        'targets':r.targets() if args.include_targets else {},'format':'scene_record_v1'}
+                                  'traffic_controls':r.traffic_controls,'navigation':r.navigation,
+                                  'lanes_carla_world':lanes,'route_lane_ids':r.route_lane_ids,
+                                  'crosswalks_carla_world':{str(k):np.asarray(maps.crs_info[k].exterior.coords) for k in r.map_elements['crosswalk_ids']}},
+                        'targets':r.targets() if args.include_targets else {},'format':'scene_record_v2','coordinate_frame':'carla_world_lh'}
             dest=args.output/f'{i:05d}.pkl'
             with dest.open('wb') as f:pickle.dump(result,f,protocol=4)
             manifest.append(dest.name)
     finally:
         if rm:rm.close()
-    (args.output/'manifest.json').write_text(json.dumps({'schema':1,'adapter':args.adapter,
+    (args.output/'manifest.json').write_text(json.dumps({'schema':2,'adapter':args.adapter,
         'route':args.route.name,'include_targets':args.include_targets,'files':manifest},indent=2)+'\n')
     print(f'Wrote {len(manifest)} {args.adapter} samples to {args.output}')
 

@@ -2,30 +2,32 @@ from __future__ import annotations
 import math
 import copy
 import numpy as np
-from .base import NativeContext
-from b2d_plan._native.pluto import PlutoRecipe
-from b2d_plan._native.pluto_normalize import normalize_pluto
+from ..base import PlannerContext, reflect_xy, rh_pose
+from .features import PlutoRecipe
+from .normalization import normalize_pluto
 
 
-class PlutoAdapter(NativeContext, PlutoRecipe):
+class PlutoAdapter(PlannerContext, PlutoRecipe):
     """PLUTO feature dictionary, ready for upstream PlutoFeature(data=...)."""
-    def __init__(self, *, cost_maps=True):
+    def __init__(self, *, cost_maps=True, radius=120.0):
         self.cost_maps = cost_maps
+        self.configured_radius = radius
 
     def __call__(self, record):
         self.bind(record)
-        idx=record.index;anno=record.annotation
-        ego=next(a for a in anno['bounding_boxes'] if a['class']=='ego_vehicle')
-        yaw=-math.radians(ego['rotation'][2]);yaw_rate=0.0
+        idx=record.index;ego=record.frame_data.ego;state_values=record.ego_state
+        pose=rh_pose(record);yaw=pose[2];yaw_rate=0.0
         if idx:
-            prev=next(a for a in self.scene.annotation(idx-1)['bounding_boxes'] if a['class']=='ego_vehicle')
-            yaw_rate=(yaw+math.radians(prev['rotation'][2]))/self.scene.frame_interval
-        state=np.array([ego['location'][0],-ego['location'][1],yaw,anno['speed'],
-                        anno['acceleration'][2],anno['steer'],yaw_rate],dtype=np.float64)
-        agents,tokens,polygons=self.get_agent_features(idx)
+            previous=self.scene.observation(idx-1).ego
+            yaw_rate=(yaw+previous.yaw)/self.scene.frame_interval
+        state=np.array([pose[0],pose[1],yaw,state_values['speed'],
+                        state_values['acceleration'][2],state_values['steer'],yaw_rate],dtype=np.float64)
+        agents,tokens,polygons=self.pluto_agents()
         static=self.get_static(idx)
-        self.process_tls(anno)
-        xy=(ego['center'][0],-ego['center'][1])
+        from b2d_plan.scene_pipeline.enums import TrafficLightStatusType
+        self.tls={k:TrafficLightStatusType.RED for k,v in record.lane_rules.items()
+                  if v['traffic_light_state']=='RED'}
+        xy=reflect_xy(ego.center[:2])
         maps=self.get_map_features(xy)
         future=self.trajectory[idx:min(len(self.trajectory),idx+81)] if record.include_targets else []
         data={'current_state':state,'agent':agents,'agent_tokens':tokens,
