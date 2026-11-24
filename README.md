@@ -159,7 +159,18 @@ Run an entry point with `--help` to see its training arguments.
 ### 5. Evaluate
 
 Closed-loop evaluation follows the [official Bench2Drive protocol](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#benchmark).
-Reference `team_code` implementations will be added.
+Compact adapters for all five planners are under
+[`evaluation/bench2drive`](evaluation/bench2drive). They share the common route
+and control components and can be assembled into a standalone Bench2Drive
+`team_code` directory without copying the full benchmark:
+
+```bash
+python scripts/build_bench2drive_team_code.py pluto /tmp/team_code_pluto
+```
+
+See the [evaluation guide](evaluation/bench2drive/README.md) for runtime paths
+and the [compatibility audit](docs/evaluation_model_compatibility.md) for known
+differences between local evaluation checkpoints/configs and the training code.
 
 ## Acknowledgements
 
