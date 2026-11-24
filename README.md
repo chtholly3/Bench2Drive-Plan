@@ -32,7 +32,7 @@ baselines cover vectorized, text-based, and raster input representations.
 Install the preprocessing package from this repository (Python 3.9+):
 
 ```bash
-python -m pip install -e .
+pip install -e .
 ```
 
 ### 1. Download data
@@ -56,9 +56,11 @@ data/
 
 ### 2. Add an adapter
 
-The shared scene preprocessing pipeline extracts ground-truth scene information
-into a `SceneRecord`. Your adapter selects and organizes this information into
-the inputs and training targets required by your planner.
+We provide a shared scene preprocessing pipeline to extract ground-truth scene
+information. You only need to write an adapter that selects and organizes this
+information into the inputs and training targets required by your planner.
+See the [scene pipeline documentation](docs/scene_pipeline.md) for usage, data
+formats, and field descriptions.
 
 Create `b2d_plan/adapters/my_planner.py`:
 
@@ -123,9 +125,8 @@ or `--stride` to subsample.
 
 ### 4. Train
 
-The cached data can be fed directly into the method's existing training
-pipeline. Scene preprocessing is performed offline and does not run again at
-each training step.
+Then you can feed the cached data into your method's existing training pipeline
+by making minor adjustments to data loading.
 
 The five included baselines have their model code, configurations and training
 entry points under `baselines/`:
