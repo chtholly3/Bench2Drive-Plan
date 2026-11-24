@@ -17,7 +17,7 @@ The benchmark includes [PLUTO](https://arxiv.org/abs/2404.14327),
 [Diffusion Planner](https://arxiv.org/abs/2501.15564), and
 [InstructDriver](https://arxiv.org/abs/2406.07296), alongside two raster baselines
 developed for Bench2Drive-Plan: **BEV-RGB** and **BEV-Mask**. Together, these
-planners cover vectorized, text-based, and raster input representations.
+baselines cover vectorized, text-based, and raster input representations.
 
 <p align="center">
 <picture>
