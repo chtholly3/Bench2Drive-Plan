@@ -1,46 +1,48 @@
-"""Render the paper's five privileged-planner results for the README."""
+"""Render a monochrome results table for the README."""
 from pathlib import Path
 import csv
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from matplotlib.colors import to_rgb
 
 
 def main():
     assets=Path(__file__).resolve().parents[1]/'assets'
     with (assets/'baseline_results.csv').open() as stream:
-        rows=list(csv.reader(stream))
-    scores=np.asarray([row[1:] for row in rows[1:]],dtype=float)
-    labels=['Planner','DS ↑','SR ↑','Overtaking','Merging','Emergency\nbrake','Give way','Traffic\nsigns','Ability\nmean']
-    text=[[row[0],*[f'{value:.2f}' for value in values]] for row,values in zip(rows[1:],scores)]
-    fig,ax=plt.subplots(figsize=(16,4.2),dpi=180)
-    fig.patch.set_facecolor('white');ax.axis('off')
-    fig.text(0.035,0.90,'Privileged planner baselines',fontsize=22,weight='bold',color='#183047')
-    fig.text(0.035,0.81,'Bench2Drive · 220 evaluation routes · Higher is better',fontsize=12,color='#52677b')
-    table=ax.table(cellText=text,colLabels=labels,cellLoc='center',
-                   colWidths=[.21,.085,.085,.105,.095,.12,.095,.105,.10],bbox=[0,.06,1,.84])
-    table.auto_set_font_size(False);table.set_fontsize(13)
-    for (r,c),cell in table.get_celld().items():
-        cell.set_edgecolor('white');cell.set_linewidth(2)
-        cell.get_text().set_color('#183047')
-        if r==0:
-            cell.set_facecolor('#e9eff5');cell.get_text().set_weight('bold');cell.get_text().set_fontsize(12)
-        elif c==0:
-            cell.set_facecolor('#f3f6f9');cell.get_text().set_ha('left');cell.PAD=.06
-        else:
-            value=scores[r-1,c-1]
-            low,high=scores[:,c-1].min(),scores[:,c-1].max()
-            strength=.10+.32*(value-low)/(high-low) if high>low else .15
-            tint=np.asarray(to_rgb('#6097c2' if c<3 else '#78b6a4'))
-            cell.set_facecolor((1-strength)*np.ones(3)+strength*tint)
-            if value==high:cell.get_text().set_weight('bold')
-    fig.text(.035,.055,'Ability mean is the unweighted average of the five driving abilities.',fontsize=11,color='#52677b')
-    plt.subplots_adjust(left=.035,right=.975,bottom=.13,top=.76)
+        rows=list(csv.reader(stream))[1:]
+    scores=np.asarray([row[1:] for row in rows],dtype=float)
+    plt.rcParams.update({'font.family':'DejaVu Serif','svg.fonttype':'none'})
+    fig,ax=plt.subplots(figsize=(16,3.7),dpi=200)
+    fig.patch.set_facecolor('white');ax.set_xlim(0,1);ax.set_ylim(0,1);ax.axis('off')
+    widths=np.asarray([.225,.075,.075,.105,.10,.12,.095,.11,.095])
+    widths=widths/widths.sum()
+    edges=np.r_[0,np.cumsum(widths)];centers=(edges[:-1]+edges[1:])/2
+    def rule(y,x0=0,x1=1,width=1):
+        ax.plot([x0,x1],[y,y],color='black',lw=width,solid_capstyle='butt')
+    rule(.975,width=1.8)
+    ax.text(.012,.82,'Method',ha='left',va='center',fontsize=15,weight='bold')
+    ax.text((edges[1]+edges[3])/2,.91,'Overall',ha='center',va='center',fontsize=14)
+    ax.text((edges[3]+edges[-1])/2,.91,'Driving abilities',ha='center',va='center',fontsize=14)
+    rule(.855,edges[1]+.008,edges[3]-.008,.7)
+    rule(.855,edges[3]+.008,1,.7)
+    labels=['DS ↑','SR ↑','Overtaking','Merging','Emergency\nbrake','Give way','Traffic\nsigns','Mean']
+    for x,label in zip(centers[1:],labels):
+        ax.text(x,.765,label,ha='center',va='center',fontsize=12.5,linespacing=1.2)
+    rule(.685,width=1)
+    ys=[.60,.48,.36,.21,.09]
+    for i,(row,y) in enumerate(zip(rows,ys)):
+        name=row[0]+(' (ours)' if row[0].startswith('BEV-') else '')
+        ax.text(.012,y,name,ha='left',va='center',fontsize=14.5)
+        for j,(x,value) in enumerate(zip(centers[1:],scores[i])):
+            ax.text(x,y,f'{value:.2f}',ha='center',va='center',fontsize=14,
+                    weight='bold' if value==scores[:,j].max() else 'normal')
+    rule(.285,width=.45)
+    rule(.015,width=1.8)
+    fig.subplots_adjust(left=.015,right=.985,bottom=.025,top=.975)
     for suffix in ['png','svg']:
         path=assets/f'baseline_results.{suffix}'
-        fig.savefig(path,facecolor='white',bbox_inches='tight',pad_inches=.15)
+        fig.savefig(path,facecolor='white',bbox_inches='tight',pad_inches=.08)
         if suffix=='svg':
             path.write_text('\n'.join(line.rstrip() for line in path.read_text().splitlines())+'\n')
     plt.close(fig)

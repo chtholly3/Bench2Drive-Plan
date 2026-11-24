@@ -19,16 +19,12 @@ official Bench2Drive protocol.
 
 ## Benchmark results
 
-We provide five privileged-planner baselines spanning different architectures
-and scene representations: **PLUTO, Diffusion Planner, InstructDriver, BEV-RGB,
-and BEV-Mask**. They are trained on 950 Bench2Drive scenes and evaluated on the
-official 220-route evaluation set.
+The benchmark includes [PLUTO](https://arxiv.org/abs/2404.14327),
+[Diffusion Planner](https://arxiv.org/abs/2501.15564), and
+[InstructDriver](https://arxiv.org/abs/2406.07296), alongside two raster baselines
+developed for Bench2Drive-Plan: **BEV-RGB** and **BEV-Mask**.
 
 ![Five planner baselines: Driving Score, Success Rate and five driving abilities](assets/baseline_results.png)
-
-DS denotes Driving Score and SR denotes Success Rate. The table also reports
-Overtaking, Merging, Emergency Brake, Give Way and Traffic Signs scores, and
-their unweighted mean. [Download the results as CSV](assets/baseline_results.csv).
 
 ## Integrate a planner
 
