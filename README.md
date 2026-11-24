@@ -114,12 +114,12 @@ python -m b2d_plan.preprocess \
 ```
 
 - `--planners`: select one or more adapters, separated by commas. The included
-  names are `pluto,diffusion,instructdriver,bev_mask,bev_rgb`.
+  names now are `pluto,diffusion,instructdriver,bev_mask,bev_rgb`.
 - `--map-cache-dir`: save processed town maps here and reuse them on later runs.
 - `--legacy-map-repairs`: enable repairs for duplicate and overlapping lane
   polylines in older maps. Our experiments use Bench2Drive v0.0.3 with these
-  repairs; v0.0.4 fixes duplicated lane points.
-- `--split`: use the provided [route split](splits/bench2drive_base_train_val_split.json)
+  repairs; v0.0.4 fixes these problems.
+- `--split`: use the standard [route_split](splits/bench2drive_base_train_val_split.json)
   to hold out 50 validation routes from the v0.0.3 Base set; the remaining routes
   are used for training.
   Without this option, all routes are used for training.
@@ -141,7 +141,7 @@ or `--stride` to subsample.
 ### 4. Train
 
 Then you can feed the cached data into your method's existing training pipeline
-by making minor adjustments to data loading.
+(with minor changes, such as switching the data source to our preprocessed caches).
 
 The five included baselines have their model code, configurations and training
 entry points under `baselines/`:
