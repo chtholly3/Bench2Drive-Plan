@@ -24,7 +24,13 @@ The benchmark includes [PLUTO](https://arxiv.org/abs/2404.14327),
 [InstructDriver](https://arxiv.org/abs/2406.07296), alongside two raster baselines
 developed for Bench2Drive-Plan: **BEV-RGB** and **BEV-Mask**.
 
-<img src="assets/baseline_results.svg" alt="Five planner baselines: Driving Score, Success Rate and five driving abilities" width="920">
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/baseline_results_dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/baseline_results.svg">
+  <img src="assets/baseline_results.svg" alt="Five planner baselines: overall performance and driving abilities" width="740">
+</picture>
+</p>
 
 ## Integrate a planner
 

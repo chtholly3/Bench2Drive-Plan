@@ -7,27 +7,28 @@
 \usepackage{microtype}
 \definecolor{ink}{HTML}{202020}
 \definecolor{muted}{HTML}{666666}
-\definecolor{stripe}{HTML}{F6F6F6}
+\definecolor{stripe}{HTML}{F7F7F7}
+\definecolor{overall}{HTML}{ECECEC}
 \begin{document}
 \color{ink}
 \fontsize{10.5}{13}\selectfont
-\setlength{\tabcolsep}{7pt}
-\renewcommand{\arraystretch}{1.55}
-\begin{tabular}{lrrrrrrrr}
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.50}
+\begin{tabular}{lrr@{\hspace{12pt}}rrrrrr}
 \toprule[0.9pt]
-& \multicolumn{2}{c}{\color{muted}\fontsize{8.5}{10}\selectfont\textls[70]{OVERALL}}
+& \multicolumn{2}{>{\columncolor{overall}}c}{\color{muted}\fontsize{8.5}{10}\selectfont\textls[70]{OVERALL}}
 & \multicolumn{6}{c}{\color{muted}\fontsize{8.5}{10}\selectfont\textls[70]{DRIVING ABILITIES}}\\[-4pt]
 \cmidrule(lr){2-3}\cmidrule(lr){4-9}
-Method & DS $\uparrow$ & SR $\uparrow$ & Overtaking & Merging & Emergency brake & Give way & Traffic signs & Mean \\
+Method & \cellcolor{overall}DS $\uparrow$ & \cellcolor{overall}SR $\uparrow$ & Overtaking & Merging & Emergency brake & Give way & Traffic signs & Mean \\
 \midrule[0.5pt]
 \rowcolor{stripe}
-PLUTO & \textbf{64.74} & \textbf{35.91} & \textbf{44.44} & \textbf{33.75} & \textbf{28.33} & \textbf{40.00} & 34.21 & \textbf{36.15}\\
-Diffusion Planner & 58.78 & 26.36 & 31.11 & 27.50 & 21.67 & 20.00 & 30.53 & 26.16\\
+PLUTO & \cellcolor{overall}\textbf{64.74} & \cellcolor{overall}\textbf{35.91} & \textbf{44.44} & \textbf{33.75} & \textbf{28.33} & \textbf{40.00} & 34.21 & \textbf{36.15}\\
+Diffusion Planner & \cellcolor{overall}58.78 & \cellcolor{overall}26.36 & 31.11 & 27.50 & 21.67 & 20.00 & 30.53 & 26.16\\
 \rowcolor{stripe}
-InstructDriver & 57.16 & 24.09 & 17.78 & 25.00 & 23.33 & 20.00 & \textbf{37.37} & 24.70\\
-BEV-RGB & 51.10 & 21.36 & 13.33 & 25.00 & 18.33 & 20.00 & 31.05 & 21.54\\
+InstructDriver & \cellcolor{overall}57.16 & \cellcolor{overall}24.09 & 17.78 & 25.00 & 23.33 & 20.00 & \textbf{37.37} & 24.70\\
+BEV-RGB & \cellcolor{overall}51.10 & \cellcolor{overall}21.36 & 13.33 & 25.00 & 18.33 & 20.00 & 31.05 & 21.54\\
 \rowcolor{stripe}
-BEV-Mask & 41.30 & 13.64 & 17.78 & 16.25 & 8.33 & 10.00 & 21.58 & 14.79\\
+BEV-Mask & \cellcolor{overall}41.30 & \cellcolor{overall}13.64 & 17.78 & 16.25 & 8.33 & 10.00 & 21.58 & 14.79\\
 \bottomrule[0.9pt]
 \end{tabular}
 \end{document}
