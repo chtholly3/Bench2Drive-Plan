@@ -115,8 +115,8 @@ The preprocessing script calls the adapter for each frame, saves the samples,
 and writes the training/validation cache file lists. The adapter only needs to
 construct the model-specific data from the shared scene record.
 
-For training, connect these caches to the new method's own Dataset and training
-code. The five included baselines provide examples.
+For training, the cached data can be fed directly into the method's existing
+training pipeline. The five included baselines provide examples.
 
 Source provenance and local verification records are under `docs/`.
 See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled source attribution.
