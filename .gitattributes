@@ -1,2 +1,5 @@
 # Keep the original prompt bytes, including its existing trailing spaces.
 b2d_plan/adapters/instructdriver/instruction.txt whitespace=-blank-at-eol
+
+# Preserve formatting of bundled third-party sources.
+baselines/*/model/** whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

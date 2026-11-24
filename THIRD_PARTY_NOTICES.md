@@ -1,21 +1,23 @@
-# Third-party provenance
+# Third-party source attribution
 
-The numerical and text feature recipes in `b2d_plan/adapters/` and `b2d_plan/scene_pipeline/` were extracted from
-the local Bench2Drive-Plan adaptations of the following projects:
+Bench2Drive-Plan includes model and feature code adapted from:
 
 - PLUTO: https://github.com/jchengai/pluto
 - Diffusion Planner: https://github.com/ZhengYinan-AIR/Diffusion-Planner
-- InstructDriver: see the original project README and paper citation.
-- Bench2Drive / CARLA data conventions:
-  https://github.com/Thinklab-SJTU/Bench2Drive
-- nuPlan feature/traffic-light conventions:
+- InstructDriver: the local baseline prompt/label implementation; training uses
+  the included LlamaFactory source, https://github.com/hiyouga/LLaMA-Factory
+- BEV-Mask / BEV-RGB: nuPlan raster-model and training APIs,
   https://github.com/motional/nuplan-devkit
+- Bench2Drive annotations and map conventions:
+  https://github.com/Thinklab-SJTU/Bench2Drive
 
-Their original algorithm provenance is retained in `docs/source_manifest.json`.
-Only feature preparation code is included here; network implementations and
-third-party pretrained parameters are not redistributed by this package.
+Model source is under `baselines/<method>/model`. Original source headers are
+preserved. LlamaFactory's Apache-2.0 license and the nuPlan license notice are
+included beside their sources. The local PLUTO and Diffusion source directories
+did not contain license files; their attribution is recorded here without
+assigning a new license to those portions. No blanket license is assigned by
+this local release candidate.
 
-This local release candidate has not been assigned a new blanket license.
-Before public publication, verify the applicable upstream licenses and retain
-required copyright/license notices for copied portions. Original project URLs
-and license files must be pinned alongside any subsequently bundled networks.
+Original feature-source hashes are in `docs/source_manifest.json`. Bundled
+model-source hashes and local source locations are in `docs/bundled_sources.json`.
+Weights, Bench2Drive data, CARLA and simulator/evaluation assets are not included.

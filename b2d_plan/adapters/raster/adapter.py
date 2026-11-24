@@ -18,6 +18,36 @@ class RasterMap:
         self.lane = self.file['lane_marking_all']
         self.offset = np.asarray(self.file.attrs['world_offset_in_meters'], dtype=np.float32)
 
+    @classmethod
+    def from_scene_cache(cls, maps, town, cache_dir):
+        """Build a town raster once; invalidate it when map geometry changes."""
+        import hashlib
+        import fcntl
+        import os
+        import uuid
+        from b2d_plan.scene_pipeline.raster_maps import generate_square_map_h5, create_lane_polygon
+        geometry=maps.right_handed()
+        digest=hashlib.sha256(b'b2d-raster-v1-5ppm-85m-2px')
+        for key,lines in sorted(geometry.lane_info.items()):
+            digest.update(repr(key).encode())
+            for line in lines:digest.update(line.wkb)
+        for key,polygon in sorted(geometry.crs_info.items()):
+            digest.update(repr(key).encode());digest.update(polygon.wkb)
+        directory=Path(cache_dir)/'raster';directory.mkdir(parents=True,exist_ok=True)
+        path=directory/f'{town}_{digest.hexdigest()[:20]}.h5'
+        # Two processes can request the same town; only one generates the file.
+        with path.with_suffix('.lock').open('a') as lock:
+            fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+            if not path.exists():
+                temporary=path.with_name(f'{path.stem}.{uuid.uuid4().hex}.tmp.h5')
+                try:
+                    polygons=[create_lane_polygon(lane[1],lane[2]) for lane in geometry.lane_info.values()]
+                    generate_square_map_h5(polygons+list(geometry.crs_info.values()),list(geometry.lane_info.values()),temporary)
+                    os.replace(temporary,path)
+                finally:
+                    if temporary.exists():temporary.unlink()
+        return cls(path)
+
     def close(self):
         self.file.close()
 

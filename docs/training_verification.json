@@ -34,5 +34,17 @@
       "forward_backward_optimizer_checkpoint": "passed",
       "local_evidence": "/tmp/b2d-plan-instruct-step/model/checkpoint-1/trainer_state.json"
     }
+  },
+  "bundled_model_verification": {
+    "scope": "Each model trained for one optimizer step through baselines/<name>/train.py using bundled sources, without --upstream. No full retraining or closed-loop score reproduction.",
+    "logs": {
+      "pluto": "/tmp/b2d-bundled-pluto.log",
+      "diffusion": "/tmp/b2d-bundled-diffusion.log",
+      "bev_mask": "/tmp/b2d-bundled-mask.log",
+      "bev_rgb": "/tmp/b2d-bundled-rgb.log",
+      "instructdriver": "/tmp/b2d-bundled-instruct.log"
+    },
+    "all_five_passed": true,
+    "automatic_raster_cache": "Town01: generated from shared map on first access; second access reused H5 without modification."
   }
 }

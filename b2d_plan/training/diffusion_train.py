@@ -10,10 +10,10 @@ def train(options):
     source=Path(options.upstream)/'train_predictor.py'
     spec=importlib.util.spec_from_file_location('b2d_upstream_diffusion_train',source)
     upstream=importlib.util.module_from_spec(spec);spec.loader.exec_module(upstream)
-    config_path=Path(options.config) if options.config else Path(__file__).parent/'defaults/diffusion_training_args.json'
+    config_path=Path(options.config)
     config=json.loads(config_path.read_text())
     # Parse upstream defaults and retain all its model/optimizer/normalizer logic.
-    normalization=Path(options.normalization or Path(__file__).parent/'defaults/diffusion_normalization.json').resolve()
+    normalization=Path(options.normalization).resolve()
     old_argv=sys.argv;sys.argv=[str(source),'--normalization_file_path',str(normalization)]
     try:args=upstream.get_args()
     finally:sys.argv=old_argv

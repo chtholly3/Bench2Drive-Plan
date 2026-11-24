@@ -1,0 +1,7 @@
+# Install a CUDA-compatible PyTorch/torchvision pair first.
+timm==1.0.10
+tensorboard==2.11.2
+wandb==0.17.4
+mmengine
+tqdm
+omegaconf

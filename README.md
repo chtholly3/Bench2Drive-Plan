@@ -1,131 +1,123 @@
-# Bench2Drive-Plan: scene preprocessing and planner adapters
+# Bench2Drive-Plan
 
-This repository contains the shared scene preprocessing pipeline and the five
-privileged planner adapters used in Bench2Drive-Plan: PLUTO, Diffusion Planner,
-InstructDriver, BEV-Mask, and BEV-RGB.
+Bench2Drive-Plan evaluates privileged planners on Bench2Drive. It provides a
+shared scene preprocessing pipeline, planner-specific adapters, and five
+baselines: **PLUTO, Diffusion Planner, InstructDriver, BEV-Mask, and BEV-RGB**.
 
-The pipeline reads Bench2Drive annotations, associates actor histories, builds
-map geometry and spatial indexes, and supplies per-frame scene records. Adapters
-convert the shared records into each planner's native numerical or text format.
-Model networks, pretrained weights, CARLA, and the official evaluation harness
-are not bundled in this staging release.
+The pipeline extracts actor states and histories, static objects, map geometry,
+traffic lights, speed limits, and navigation information. Each adapter converts
+these records into its model's inputs and training targets. Scene records use
+CARLA world coordinates; adapters handle model-specific coordinate conversion.
 
-## Installation
+## Install and prepare data
 
-Use Python 3.9 or newer for preprocessing:
+Clone this repository and install the preprocessing package (Python 3.9+):
 
 ```bash
 python -m pip install -e .
 ```
 
-The preprocessing package does not require PyTorch or nuPlan. Install each
-upstream planner separately for training and inference. Its CARLA agent can run
-in its original environment; the shared records and adapter output use NumPy
-arrays and standard Python data.
-
-## Data
-
-Use the extracted Bench2Drive Base route directories, for example:
+Extract the Bench2Drive routes and maps into the following layout:
 
 ```text
 data/
   routes/HardBreakRoute_Town01_Route32_Weather6/anno/00000.json.gz
   maps/Town01_HD_map.npz
   speed_limits/Town01_speed_limits.npy
-  raster_maps/Town01.h5
 ```
 
-Our experiments use the HD maps distributed with Bench2Drive **v0.0.3**, including
-a separately corrected Town15. Do not silently replace these maps with v0.0.4
-when reproducing the experiments. See [map versions](docs/map_versions.md).
-Speed-limit files contain `locations` in CARLA world coordinates and
-`speed_limits` in km/h; the pipeline converts limits to m/s. If omitted, the
-speed-limit availability mask is false.
+The experiments use Bench2Drive v0.0.3 maps, including our corrected Town15
+input. Enable `--legacy-map-repairs` when processing these older maps. Newer map
+versions can be used without this option, but may change the experimental input.
+Speed-limit files are optional; absent limits are marked unavailable.
 
-## Preprocess a frame
+## Generate training caches
 
 ```bash
-b2d-plan-preprocess \
-  --route data/routes/HardBreakRoute_Town01_Route32_Weather6 \
-  --maps data/maps --speed-limits data/speed_limits \
-  --legacy-map-repairs --cache-dir cache/maps \
-  --adapter scene --include-targets --frame 25 --output outputs/scene
+python -m b2d_plan.preprocess \
+  --data-root data/routes --maps data/maps \
+  --speed-limits data/speed_limits --legacy-map-repairs \
+  --map-cache-dir cache/maps --planners pluto \
+  --split split.json --output cache/planners
 ```
 
-Select `pluto`, `diffusion`, `instructdriver`, `bev_mask`, or `bev_rgb` for
-model-specific output. Omit `--frame` to process the route; use `--stride` to
-subsample. Each output PKL has `inputs`, `targets`, and `format` fields, and the
-output directory includes a manifest. These PKLs contain only model features and supervision, without a copy of the town map, raw annotations, or the live ScenePipeline. The included training readers consume them directly.
+`--planners` selects one or more registered adapters, separated by commas:
+`pluto,diffusion,instructdriver,bev_mask,bev_rgb`. Town maps are processed once
+and cached automatically. The BEV adapters also generate and reuse their static
+raster maps inside the same cache directory; no separate H5 preparation is needed.
+Use `--frame 25` for a single frame per route, or `--stride 5` to subsample.
 
-The two raster adapters also require `--raster-map data/raster_maps/Town01.h5`.
-For exact offline raster preprocessing, add `--stationary-policy full_log` with
-`--include-targets`; see the training/inference distinction below.
+The optional split file lists route names:
 
-An existing `AAmap_cache/*_processed.pkl` can be used explicitly via
-`--map-cache path/to/Town01_HD_map_processed.pkl` instead of `--maps`. It bypasses
-raw-map reconstruction and must already match the desired map version.
-
-## Python interface
-
-```python
-from b2d_plan.scene_pipeline import MapStore, ScenePipeline
-from b2d_plan.adapters import PlutoAdapter, DiffusionPlannerAdapter
-
-maps = MapStore.from_npz(
-    "data/maps/Town01_HD_map.npz", legacy_repairs=True,
-    speed_limits="data/speed_limits", cache_dir="cache/maps",
-)
-scene = ScenePipeline.from_directory(
-    "data/routes/HardBreakRoute_Town01_Route32_Weather6", maps,
-)
-record = scene.frame(25, include_targets=True)
-pluto_sample = PlutoAdapter()(record)
-diffusion_sample = DiffusionPlannerAdapter()(record)
+```json
+{"train": ["TrainingRouteName"], "val": ["ValidationRouteName"]}
 ```
 
-`ScenePipeline` also accepts a sequence of in-memory dictionaries with the
-Bench2Drive annotation schema. This is the interface for synchronized simulator
-snapshots from an agent. For inference, supply the planned route explicitly as
-`route_world` in CARLA left-handed world coordinates and use `include_targets=False`.
-An implicit route extracted from future recorded ego poses is allowed only for
-offline training. Future actor observations are never returned in `inputs`.
-
-See [training](docs/training.md) for the complete cached training workflow.
-
-See [adapter contracts](docs/adapters.md) for shapes, normalization, original
-training-cache exports, and trajectory conversion.
-
-## Repository layout
+Routes listed in `val` are held out; all other discovered routes are training
+routes. Without `--split`, all routes are used for training.
 
 ```text
-b2d_plan/scene_pipeline/   shared records, map conversion, spatial queries
-b2d_plan/adapters/         five planner adapters and output-coordinate conversion
-b2d_plan/training/         cache readers and upstream training launchers
-configs/                  Diffusion Planner and LlamaFactory baseline settings
-scripts/                  static raster map and training-data export commands
-docs/                     data contracts, provenance, versions, validation
+cache/planners/pluto/
+  train_manifest.json
+  val_manifest.json
+  HardBreakRoute_Town01_Route32_Weather6/00025.pkl
 ```
 
-Model-specific feature algorithms live inside their adapter directories. Shared map algorithms live in scene_pipeline. The five adapters consume parsed scene fields, not raw annotations; their sampling, category encodings, geometry recipes, and prompts remain model-specific.
+The manifests list the generated training/validation cache files. Each PKL stores
+model inputs, targets and sample metadata, without copying town maps or raw
+annotations. Training reads these caches without rerunning scene preprocessing.
 
-## Verification and release scope
+## Train a baseline
 
-After the structured-record refactor, PLUTO, Diffusion Planner, and InstructDriver outputs match their original feature builders on one real Town01 frame. Both raster outputs passed a pixel-parity check before this refactor. All five current training paths passed an actual one-step forward/backward/optimizer/checkpoint check.
-Reprocessing the raw Town01 map with legacy repairs reproduces all 124 lane
-geometries in the existing map cache. These are preprocessing and training-integration checks, not full retraining or closed-loop score reproduction. Details:
-[verification](docs/verification.json).
+Model code, configurations and training entry points are included under
+`baselines/`. Each method retains its own network, loss and training procedure.
+Use a separate environment when the methods require different dependencies.
+Install a CUDA-compatible PyTorch/torchvision pair, then the selected baseline's
+requirements; for example:
 
-Before attaching paper scores to released weights, resolve the checkpoint-to-run
-mapping described in [source selection](docs/source_selection.md). Third-party
-network implementations remain subject to their own licenses; see
-[third-party notices](THIRD_PARTY_NOTICES.md).
+```bash
+python -m pip install -r baselines/pluto/requirements.txt
+CUDA_VISIBLE_DEVICES=0 python baselines/pluto/train.py \
+  --train-manifest cache/planners/pluto/train_manifest.json \
+  --val-manifest cache/planners/pluto/val_manifest.json \
+  --output outputs/pluto --batch-size 8 --workers 4 --epochs 25
+```
 
-Shared scene coordinates remain CARLA world left-handed. Coordinate and yaw conversion belongs to each adapter. Actor counts and cache behavior are documented in [adapter contracts](docs/adapters.md).
+PLUTO requires the NATTEN build matching PyTorch/CUDA. The checked PLUTO/BEV
+environment uses Python 3.9, PyTorch 2.0.1 and torchvision 0.15.2. No additional
+PLUTO, Diffusion Planner or BEV source checkout is required.
 
-## Add a preprocessing adapter
+| Baseline | Training entry | Configuration |
+|---|---|---|
+| PLUTO | `baselines/pluto/train.py` | `baselines/pluto/pluto_training.json` |
+| Diffusion Planner | `baselines/diffusion/train.py` | `baselines/diffusion/diffusion_training_args.json` |
+| BEV-Mask | `baselines/bev_mask/train.py` | arguments shown by `--help` |
+| BEV-RGB | `baselines/bev_rgb/train.py` | arguments shown by `--help` |
+| InstructDriver | `baselines/instructdriver/train.py` | `baselines/instructdriver/instructdriver_sft.yaml` |
 
-An adapter is a callable taking SceneRecord and returning a dictionary with
-`inputs`, `targets`, and `format`. Register its factory in an importable module:
+For Diffusion or BEV training, use the corresponding script and manifest path.
+Each entry point's `--help` lists only its method's options. Omit
+`--val-manifest` if there are no validation samples; Diffusion follows its
+original training-only loop. Model-specific initialization and resume options
+are documented in the entry points' help.
+
+InstructDriver includes its LlamaFactory training implementation and uses a
+language-model checkpoint supplied locally or downloaded from Hugging Face:
+
+```bash
+# In its Python 3.11+ environment:
+python -m pip install -e baselines/instructdriver/model
+python -m pip install -e .
+CUDA_VISIBLE_DEVICES=0 python baselines/instructdriver/train.py \
+  --model Qwen/Qwen2.5-1.5B-Instruct \
+  --train-manifest cache/planners/instructdriver/train_manifest.json \
+  --output outputs/instructdriver --batch-size 4 --epochs 3
+```
+
+## Add a new planner
+
+Implement an adapter that accepts a `SceneRecord` and returns `inputs`,
+`targets`, and a `format` name. Register its factory in an importable module:
 
 ```python
 from b2d_plan.adapters import register_adapter
@@ -135,12 +127,23 @@ def build_adapter(context):
     return MyPlannerAdapter()  # implements __call__(record)
 ```
 
-Load it with `python -m b2d_plan.preprocess --adapter-module my_package.adapter
---planners my_planner ...` (plus the normal data/map/output arguments).
-The module must be installed or on PYTHONPATH. Installed packages may instead
-expose factories through the `b2d_plan.adapters` entry-point group. The pipeline
-then handles frame iteration, PKL writing and train/val file lists. Adapter
-options and shared map/cache context are available through AdapterContext.
-An optional `close()` releases adapter resources after each route. Registering
-an adapter enables preprocessing; model training requires its own cache reader
-and training entry point and is not automatically supplied by registration.
+```bash
+python -m b2d_plan.preprocess \
+  --adapter-module my_package.adapter --planners my_planner \
+  --data-root data/routes --maps data/maps \
+  --map-cache-dir cache/maps --output cache/planners
+```
+
+The module must be installed or available on PYTHONPATH. The shared command
+handles frame iteration, adapter invocation, cache writing and train/validation
+file lists. Adapter-specific settings can be supplied with `--adapter-config`,
+a JSON object mapping adapter names to option dictionaries, accessible through
+`context.options`. Installed packages can also register factories through the
+`b2d_plan.adapters` entry-point group.
+
+Connect the generated samples to the new method's own Dataset and training
+code. A new planner does not need to adopt a Bench2Drive-Plan training framework.
+The five included baselines provide working examples.
+
+Source provenance and local verification records are under `docs/`.
+See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled source attribution.

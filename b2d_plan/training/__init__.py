@@ -1,1 +1,1 @@
-"""Cached-data training integration; model implementations remain upstream dependencies."""
+"""Cache readers and training integration used by the included baselines."""

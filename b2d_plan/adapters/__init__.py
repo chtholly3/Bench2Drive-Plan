@@ -1,4 +1,3 @@
-from pathlib import Path
 from .pluto import PlutoAdapter
 from .diffusion import DiffusionPlannerAdapter
 from .instructdriver import InstructDriverAdapter
@@ -12,7 +11,7 @@ from .registry import AdapterContext, register_adapter, create_adapter, adapter_
 
 @register_adapter('pluto')
 def _pluto(context):
-    return PlutoAdapter(radius=context.options.get('pluto_radius',120.0))
+    return PlutoAdapter(radius=context.options.get('radius',120.0))
 
 
 @register_adapter('diffusion')
@@ -27,10 +26,7 @@ def _instructdriver(context):
 
 class _RasterResource:
     def __init__(self, context, adapter_class):
-        directory=context.options.get('raster_map_dir')
-        if directory is None:
-            raise ValueError('Raster adapters currently require --raster-map-dir')
-        self.resource=RasterMap(Path(directory)/f'{context.town}.h5')
+        self.resource=RasterMap.from_scene_cache(context.maps,context.town,context.cache_dir)
         self.adapter=adapter_class(self.resource,stationary_policy=context.options.get('stationary_policy','full_log'))
     def __call__(self, record):
         return self.adapter(record)

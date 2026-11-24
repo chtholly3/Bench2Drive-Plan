@@ -10,8 +10,8 @@ from .adapters import AdapterContext,create_adapter,adapter_names,load_plugins
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--data-root',required=True,type=Path)
-    p.add_argument('--maps',type=Path);p.add_argument('--legacy-map-cache-dir',type=Path)
-    p.add_argument('--speed-limits',type=Path);p.add_argument('--raster-map-dir',type=Path)
+    p.add_argument('--maps',required=True,type=Path)
+    p.add_argument('--speed-limits',type=Path)
     p.add_argument('--legacy-map-repairs',action='store_true')
     p.add_argument('--map-cache-dir',type=Path)
     p.add_argument('--split',type=Path,help='JSON with val route names; same route split for every planner')
@@ -20,18 +20,18 @@ def main():
     p.add_argument('--planners',default='pluto,diffusion,instructdriver,bev_mask,bev_rgb')
     p.add_argument('--stride',type=int,default=1);p.add_argument('--frame',type=int)
     p.add_argument('--max-routes',type=int)
-    p.add_argument('--pluto-radius',type=float,default=120.0)
-    p.add_argument('--stationary-policy',choices=['observed','full_log'],default='full_log')
+    p.add_argument('--adapter-config',type=Path,help='Optional JSON mapping adapter names to their own options')
     a=p.parse_args();load_plugins(a.adapter_module)
     planners=list(dict.fromkeys(name.strip() for name in a.planners.split(',')))
+    adapter_options=json.loads(a.adapter_config.read_text()) if a.adapter_config else {}
+    if not isinstance(adapter_options,dict):p.error('--adapter-config must contain a JSON object')
     if a.stride<1:p.error('--stride must be positive')
     valid=set(adapter_names())
     if not set(planners)<=valid:p.error(f'Unknown planner name; available: {sorted(valid)}')
-    if not (a.maps or a.legacy_map_cache_dir):p.error('Supply --maps or --legacy-map-cache-dir')
     val=set()
     if a.split:
         split=json.loads(a.split.read_text())
-        names=split.get('val',next(iter(split.values()))) if isinstance(split,dict) else split
+        names=split.get('val',[]) if isinstance(split,dict) else split
         val={Path(n.removeprefix('v1/')).name for n in names}
     routes=sorted(x.parent for x in a.data_root.glob('*/anno') if x.is_dir())
     if a.max_routes is not None:routes=routes[:a.max_routes]
@@ -39,22 +39,19 @@ def main():
     for route in routes:
         town=town_from_name(route.name)
         if town not in maps_cache:
-            if a.legacy_map_cache_dir:
-                maps=MapStore.from_legacy_cache(a.legacy_map_cache_dir/f'{town}_HD_map_processed.pkl')
-                if a.speed_limits:
-                    maps.speed_limits_file_path=str(a.speed_limits);maps._init_speed_limit_lookup(town)
-            else:
-                maps=MapStore.from_npz(a.maps/f'{town}_HD_map.npz',legacy_repairs=a.legacy_map_repairs,
-                                      speed_limits=a.speed_limits,cache_dir=a.map_cache_dir)
+            maps=MapStore.from_npz(a.maps/f'{town}_HD_map.npz',legacy_repairs=a.legacy_map_repairs,
+                                  speed_limits=a.speed_limits,cache_dir=a.map_cache_dir or a.output/'maps')
             maps_cache[town]=maps
             if len(maps_cache)>2:maps_cache.popitem(last=False)
         maps=maps_cache[town];maps_cache.move_to_end(town)
         scene=ScenePipeline.from_directory(route,maps)
-        context=AdapterContext(maps,town,a.map_cache_dir or a.output/'maps',vars(a))
         adapters={}
         indices=[a.frame] if a.frame is not None else range(0,len(scene),a.stride)
         try:
             for name in planners:
+                options=adapter_options.get(name,{})
+                if not isinstance(options,dict):p.error(f'Options for {name} must be a JSON object')
+                context=AdapterContext(maps,town,a.map_cache_dir or a.output/'maps',options)
                 adapters[name]=create_adapter(name,context)
             for index in indices:
                 record=scene.frame(index,include_targets=True)

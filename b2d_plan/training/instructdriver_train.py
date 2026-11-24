@@ -5,7 +5,7 @@ from .data import read_manifest
 
 def train(options):
     import yaml
-    config_path=Path(options.config) if options.config else Path(__file__).parent/'defaults/instructdriver_sft.yaml'
+    config_path=Path(options.config)
     config=yaml.safe_load(config_path.read_text());out=Path(options.output).resolve();data_dir=out/'dataset';data_dir.mkdir(parents=True,exist_ok=True)
     info={}
     for split,manifest in [('train',options.train_manifest),('val',options.val_manifest)]:
@@ -30,7 +30,5 @@ def train(options):
     config['bf16']=options.device=='cuda'
     if options.device=='cpu':config['use_cpu']=True
     (out/'resolved_training_config.json').write_text(json.dumps(config,indent=2)+'\n')
-    from .llamafactory_patch import install
-    print(install(),flush=True)
     from llamafactory.train.tuner import run_exp
     run_exp(args=config)

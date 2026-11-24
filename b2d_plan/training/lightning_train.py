@@ -11,7 +11,7 @@ def train(args):
         from src.models.pluto.pluto_model import PlanningModel
         from src.models.pluto.pluto_trainer import LightningTrainer
         from src.feature_builders.pluto_feature_builder import PlutoFeatureBuilder
-        path=Path(args.config) if args.config else Path(__file__).parent/'defaults/pluto_training.json'
+        path=Path(args.config)
         config=json.loads(path.read_text());epochs=args.epochs or config['epochs']
         network=PlanningModel(**config['model'],feature_builder=PlutoFeatureBuilder(radius=config['radius']))
         module=LightningTrainer(network,lr=args.learning_rate or config['lr'],weight_decay=config['weight_decay'],epochs=epochs,
