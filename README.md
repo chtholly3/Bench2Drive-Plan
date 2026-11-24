@@ -57,10 +57,10 @@ data/
 ### 2. Add an adapter
 
 We provide a shared scene preprocessing pipeline to extract ground-truth scene
-information. You only need to write an adapter that selects and organizes this
-information into the inputs and training targets required by your planner.
-See the [scene pipeline documentation](docs/scene_pipeline.md) for usage, data
-formats, and field descriptions.
+information. See the [scene pipeline documentation](docs/scene_pipeline.md) for
+usage, data formats, and field descriptions. A planner-specific adapter is then
+needed to select and organize this information into the inputs and training
+targets required by the planner.
 
 Create `b2d_plan/adapters/my_planner.py`:
 
