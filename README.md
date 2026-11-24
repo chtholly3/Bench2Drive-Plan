@@ -4,10 +4,8 @@ Bench2Drive-Plan evaluates privileged planners on Bench2Drive. It provides a
 shared scene preprocessing pipeline, planner-specific adapters, and five
 baselines: **PLUTO, Diffusion Planner, InstructDriver, BEV-Mask, and BEV-RGB**.
 
-The pipeline extracts actor states and histories, static objects, map geometry,
-traffic lights, speed limits, and navigation information. Each adapter converts
-these records into its model's inputs and training targets. Scene records use
-CARLA world coordinates; adapters handle model-specific coordinate conversion.
+The pipeline extracts shared ground-truth scene information. Each adapter
+converts it into its model's inputs and training targets.
 
 ## Install and prepare data
 
@@ -17,7 +15,10 @@ Clone this repository and install the preprocessing package (Python 3.9+):
 python -m pip install -e .
 ```
 
-Extract the Bench2Drive routes and maps into the following layout:
+Download the Base routes using the [official dataset instructions](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#dataset)
+and the [HD maps](https://huggingface.co/datasets/rethinklab/Bench2Drive-Map).
+The [speed-limit files](https://github.com/autonomousvision/carla_garage/tree/leaderboard_2/Bench2Drive/leaderboard/team_code/speed_limits)
+are available separately in CARLA Garage. Arrange the extracted files as follows:
 
 ```text
 data/
@@ -26,10 +27,9 @@ data/
   speed_limits/Town01_speed_limits.npy
 ```
 
-The experiments use Bench2Drive v0.0.3 maps, including our corrected Town15
-input. Enable `--legacy-map-repairs` when processing these older maps. Newer map
-versions can be used without this option, but may change the experimental input.
-Speed-limit files are optional; absent limits are marked unavailable.
+Our experiments use Bench2Drive v0.0.3, and we provide map repairs for duplicate
+and overlapping lane polylines in these maps. Bench2Drive v0.0.4 fixes duplicated
+lane points; if you use the older data, enable `--legacy-map-repairs`.
 
 ## Generate training caches
 
@@ -38,23 +38,18 @@ python -m b2d_plan.preprocess \
   --data-root data/routes --maps data/maps \
   --speed-limits data/speed_limits --legacy-map-repairs \
   --map-cache-dir cache/maps --planners pluto \
-  --split split.json --output cache/planners
+  --split splits/bench2drive_base_train_val_split.json --output cache/planners
 ```
 
-`--planners` selects one or more registered adapters, separated by commas:
-`pluto,diffusion,instructdriver,bev_mask,bev_rgb`. Town maps are processed once
-and cached automatically. The BEV adapters also generate and reuse their static
-raster maps inside the same cache directory; no separate H5 preparation is needed.
-Use `--frame 25` for a single frame per route, or `--stride 5` to subsample.
+- `--planners`: select one or more registered adapters, separated by commas:
+  `pluto,diffusion,instructdriver,bev_mask,bev_rgb`.
+- `--map-cache-dir`: save processed town maps here and reuse them on later runs.
+- `--split`: select the training/validation route split. The provided
+  [split file](splits/bench2drive_base_train_val_split.json) holds out 50 validation
+  routes; all remaining routes are used for training. Without this option, all
+  routes are used for training.
 
-The optional split file lists route names:
-
-```json
-{"train": ["TrainingRouteName"], "val": ["ValidationRouteName"]}
-```
-
-Routes listed in `val` are held out; all other discovered routes are training
-routes. Without `--split`, all routes are used for training.
+Use `--frame` for a single frame per route, or `--stride` to subsample.
 
 ```text
 cache/planners/pluto/
@@ -69,23 +64,8 @@ annotations. Training reads these caches without rerunning scene preprocessing.
 
 ## Train a baseline
 
-Model code, configurations and training entry points are included under
-`baselines/`. Each method retains its own network, loss and training procedure.
-Use a separate environment when the methods require different dependencies.
-Install a CUDA-compatible PyTorch/torchvision pair, then the selected baseline's
-requirements; for example:
-
-```bash
-python -m pip install -r baselines/pluto/requirements.txt
-CUDA_VISIBLE_DEVICES=0 python baselines/pluto/train.py \
-  --train-manifest cache/planners/pluto/train_manifest.json \
-  --val-manifest cache/planners/pluto/val_manifest.json \
-  --output outputs/pluto --batch-size 8 --workers 4 --epochs 25
-```
-
-PLUTO requires the NATTEN build matching PyTorch/CUDA. The checked PLUTO/BEV
-environment uses Python 3.9, PyTorch 2.0.1 and torchvision 0.15.2. No additional
-PLUTO, Diffusion Planner or BEV source checkout is required.
+Each baseline has its own model code, configuration and training entry point
+under `baselines/`:
 
 | Baseline | Training entry | Configuration |
 |---|---|---|
@@ -95,24 +75,7 @@ PLUTO, Diffusion Planner or BEV source checkout is required.
 | BEV-RGB | `baselines/bev_rgb/train.py` | arguments shown by `--help` |
 | InstructDriver | `baselines/instructdriver/train.py` | `baselines/instructdriver/instructdriver_sft.yaml` |
 
-For Diffusion or BEV training, use the corresponding script and manifest path.
-Each entry point's `--help` lists only its method's options. Omit
-`--val-manifest` if there are no validation samples; Diffusion follows its
-original training-only loop. Model-specific initialization and resume options
-are documented in the entry points' help.
-
-InstructDriver includes its LlamaFactory training implementation and uses a
-language-model checkpoint supplied locally or downloaded from Hugging Face:
-
-```bash
-# In its Python 3.11+ environment:
-python -m pip install -e baselines/instructdriver/model
-python -m pip install -e .
-CUDA_VISIBLE_DEVICES=0 python baselines/instructdriver/train.py \
-  --model Qwen/Qwen2.5-1.5B-Instruct \
-  --train-manifest cache/planners/instructdriver/train_manifest.json \
-  --output outputs/instructdriver --batch-size 4 --epochs 3
-```
+Run an entry point with `--help` to see its training arguments.
 
 ## Add a new planner
 

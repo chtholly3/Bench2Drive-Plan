@@ -1,8 +1,14 @@
 """Planner-independent scene records in CARLA's left-handed world coordinates.
 
-Lengths are metres, speeds m/s and yaw radians (positive CARLA yaw). There is no
-actor-count cap. Conversion to an ego frame or another handedness belongs to
-adapters. Annotation decompression and parsed observations are cached per route.
+Positions, actor histories, map geometry and navigation/route XY use CARLA
+left-handed world axes, in metres. Actor yaw is CARLA yaw in radians;
+rotation_degrees retains the original degree angles. Actor velocity and derived
+acceleration use those world axes. ego_state sensor fields (acceleration,
+angular_velocity and theta) retain their annotation conventions, not an assumed
+world-frame conversion. Adapters must convert axes, yaw and sensor fields as
+required by their models; the shared pipeline does not normalize to ego-local.
+There is no actor-count cap. Annotation decompression and parsed observations
+are cached per route.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field

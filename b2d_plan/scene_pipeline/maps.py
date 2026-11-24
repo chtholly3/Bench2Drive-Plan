@@ -52,7 +52,7 @@ class MapStore(MapRecipe):
         # public MapStore is CARLA LH. Its adapter RH view is cached once.
         obj.coordinate_frame = 'world_rh'
         town = path.name.split('_')[0]
-        identity = {'schema': 2, 'path': str(path.resolve()), 'size': path.stat().st_size,
+        identity = {'schema': 3, 'path': str(path.resolve()), 'size': path.stat().st_size,
                     'mtime_ns': path.stat().st_mtime_ns, 'legacy_repairs': legacy_repairs}
         speed_file = Path(speed_limits) if speed_limits else None
         if speed_file and speed_file.is_dir():

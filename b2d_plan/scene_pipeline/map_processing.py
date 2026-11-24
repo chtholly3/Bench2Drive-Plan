@@ -75,6 +75,11 @@ class MapRecipe:
         with np.load(self.map_file_path, allow_pickle=True) as data:
             arr_data = data['arr']
             for item in arr_data:
+                # Repair the legacy Town15 road-144 split and its 1 -> 2 -> 3 lane connection.
+                if self.legacy_repairs and map_id == 'Town15' and item[0] == 144 and 3 not in item[1]:
+                    item[1][3], item[1][1] = item[1][1][:8], item[1][1][8:15]
+                    for lane, successor in [(1, (144, 2)), (2, (144, 3)), (3, (684, 1))]:
+                        for segment in item[1][lane]:segment['Topology'] = [successor]
                 for lane_id, volume in item[1].items():
                     road_id = item[0]
                     if lane_id != 'Trigger_Volumes':
