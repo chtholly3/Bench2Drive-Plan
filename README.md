@@ -158,20 +158,8 @@ Run an entry point with `--help` to see its training arguments.
 
 ### 5. Evaluate
 
-Closed-loop evaluation follows the [official Bench2Drive protocol](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#benchmark)
-with CARLA 0.9.15 and the 220 evaluation routes. Deploy the trained planner as a
-CARLA Leaderboard agent:
-
-1. Construct the scene record from current and past observations, map data and
-   the planned route, and call the planner's adapter to build its inputs.
-2. Run the planner to predict the future ego trajectory.
-3. Pass the trajectory to the official Bench2Drive trajectory-tracking
-   controller, which produces throttle, brake and steering commands.
-4. Execute the routes and use the official scoring tools to obtain DS, SR and
-   driving-ability scores.
-
-The planner-specific evaluation agents and launch scripts have not yet been
-packaged in this repository.
+Closed-loop evaluation follows the [official Bench2Drive protocol](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#benchmark).
+Reference `team_code` implementations will be added.
 
 ## Acknowledgements
 
