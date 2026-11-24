@@ -121,3 +121,26 @@ network implementations remain subject to their own licenses; see
 [third-party notices](THIRD_PARTY_NOTICES.md).
 
 Shared scene coordinates remain CARLA world left-handed. Coordinate and yaw conversion belongs to each adapter. Actor counts and cache behavior are documented in [adapter contracts](docs/adapters.md).
+
+## Add a preprocessing adapter
+
+An adapter is a callable taking SceneRecord and returning a dictionary with
+`inputs`, `targets`, and `format`. Register its factory in an importable module:
+
+```python
+from b2d_plan.adapters import register_adapter
+
+@register_adapter("my_planner")
+def build_adapter(context):
+    return MyPlannerAdapter()  # implements __call__(record)
+```
+
+Load it with `python -m b2d_plan.preprocess --adapter-module my_package.adapter
+--planners my_planner ...` (plus the normal data/map/output arguments).
+The module must be installed or on PYTHONPATH. Installed packages may instead
+expose factories through the `b2d_plan.adapters` entry-point group. The pipeline
+then handles frame iteration, PKL writing and train/val file lists. Adapter
+options and shared map/cache context are available through AdapterContext.
+An optional `close()` releases adapter resources after each route. Registering
+an adapter enables preprocessing; model training requires its own cache reader
+and training entry point and is not automatically supplied by registration.

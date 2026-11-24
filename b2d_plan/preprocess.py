@@ -4,7 +4,7 @@ import argparse,json,pickle
 from collections import OrderedDict
 from pathlib import Path
 from .scene_pipeline import MapStore,ScenePipeline,town_from_name
-from .adapters import PlutoAdapter,DiffusionPlannerAdapter,InstructDriverAdapter,BEVMaskAdapter,BEVRGBAdapter,RasterMap
+from .adapters import AdapterContext,create_adapter,adapter_names,load_plugins
 
 
 def main():
@@ -16,16 +16,17 @@ def main():
     p.add_argument('--map-cache-dir',type=Path)
     p.add_argument('--split',type=Path,help='JSON with val route names; same route split for every planner')
     p.add_argument('--output',required=True,type=Path)
+    p.add_argument('--adapter-module',action='append',default=[],help='Import a module that registers additional adapters; repeatable')
     p.add_argument('--planners',default='pluto,diffusion,instructdriver,bev_mask,bev_rgb')
     p.add_argument('--stride',type=int,default=1);p.add_argument('--frame',type=int)
     p.add_argument('--max-routes',type=int)
     p.add_argument('--pluto-radius',type=float,default=120.0)
     p.add_argument('--stationary-policy',choices=['observed','full_log'],default='full_log')
-    a=p.parse_args();planners=a.planners.split(',')
+    a=p.parse_args();load_plugins(a.adapter_module)
+    planners=list(dict.fromkeys(name.strip() for name in a.planners.split(',')))
     if a.stride<1:p.error('--stride must be positive')
-    valid={'pluto','diffusion','instructdriver','bev_mask','bev_rgb'}
-    if not set(planners)<=valid:p.error('Unknown planner name')
-    if set(planners)&{'bev_mask','bev_rgb'} and not a.raster_map_dir:p.error('Raster planners require --raster-map-dir')
+    valid=set(adapter_names())
+    if not set(planners)<=valid:p.error(f'Unknown planner name; available: {sorted(valid)}')
     if not (a.maps or a.legacy_map_cache_dir):p.error('Supply --maps or --legacy-map-cache-dir')
     val=set()
     if a.split:
@@ -49,14 +50,12 @@ def main():
             if len(maps_cache)>2:maps_cache.popitem(last=False)
         maps=maps_cache[town];maps_cache.move_to_end(town)
         scene=ScenePipeline.from_directory(route,maps)
-        raster=RasterMap(a.raster_map_dir/f'{town}.h5') if set(planners)&{'bev_mask','bev_rgb'} else None
+        context=AdapterContext(maps,town,a.map_cache_dir or a.output/'maps',vars(a))
         adapters={}
-        for name in planners:
-            adapters[name]={'pluto':lambda:PlutoAdapter(radius=a.pluto_radius),'diffusion':DiffusionPlannerAdapter,
-                'instructdriver':InstructDriverAdapter,'bev_mask':lambda:BEVMaskAdapter(raster,stationary_policy=a.stationary_policy),
-                'bev_rgb':lambda:BEVRGBAdapter(raster,stationary_policy=a.stationary_policy)}[name]()
         indices=[a.frame] if a.frame is not None else range(0,len(scene),a.stride)
         try:
+            for name in planners:
+                adapters[name]=create_adapter(name,context)
             for index in indices:
                 record=scene.frame(index,include_targets=True)
                 for name,adapter in adapters.items():
@@ -66,7 +65,9 @@ def main():
                     relative=str(dest.relative_to(a.output/name))
                     allfiles[name]['val' if route.name in val else 'train'].append(relative)
         finally:
-            if raster:raster.close()
+            for adapter in adapters.values():
+                close=getattr(adapter,'close',None)
+                if close:close()
         print(f'Prepared {route.name}',flush=True)
     for name,split in allfiles.items():
         directory=a.output/name;directory.mkdir(parents=True,exist_ok=True)
