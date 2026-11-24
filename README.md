@@ -34,21 +34,21 @@ developed for Bench2Drive-Plan: **BEV-RGB** and **BEV-Mask**.
 
 ## Integrate a planner
 
-The workflow is **prepare data → implement an adapter → generate training caches
-→ train the planner → evaluate in closed loop**. If you are using one of the five
-included baselines, its adapter is already available; skip Step 2 and select
-its name in Step 3.
-
-### 1. Prepare the code and data
-
 Install the preprocessing package from this repository (Python 3.9+):
 
 ```bash
 python -m pip install -e .
 ```
 
-Download the Base routes using the [official dataset instructions](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#dataset)
-and the [HD maps](https://huggingface.co/datasets/rethinklab/Bench2Drive-Map).
+### 1. Download data
+
+Download the routes and maps for your Bench2Drive version:
+
+| Version | Routes | Maps |
+|---|---|---|
+| v0.0.3 | [Download](https://huggingface.co/datasets/rethinklab/Bench2Drive) | [Download](https://huggingface.co/datasets/rethinklab/Bench2Drive-Map) |
+| v0.0.4 | [Download](https://huggingface.co/datasets/rethinklab/Bench2Drive-V0.0.4) | [Download](https://huggingface.co/datasets/rethinklab/Bench2Drive-Map-V0.0.4) |
+
 The [speed-limit files](https://github.com/autonomousvision/carla_garage/tree/leaderboard_2/Bench2Drive/leaderboard/team_code/speed_limits)
 are available separately in CARLA Garage. Arrange the files as follows:
 
@@ -59,11 +59,7 @@ data/
   speed_limits/Town01_speed_limits.npy
 ```
 
-Our experiments use Bench2Drive v0.0.3, and we provide map repairs for duplicate
-and overlapping lane polylines in these maps. Bench2Drive v0.0.4 fixes duplicated
-lane points; if you use the older data, enable `--legacy-map-repairs` in Step 3.
-
-### 2. Implement the planner adapter
+### 2. Add an adapter
 
 The shared scene preprocessing pipeline extracts ground-truth scene information
 into a `SceneRecord`. Your adapter selects and organizes this information into
@@ -93,7 +89,7 @@ from . import my_planner
 The [included adapters](b2d_plan/adapters) provide examples for vector, text and
 raster representations.
 
-### 3. Generate the training caches
+### 3. Preprocess data
 
 Select your registered adapter with `--planners my_planner`. For example, to
 prepare data for the included PLUTO baseline:
@@ -109,8 +105,12 @@ python -m b2d_plan.preprocess \
 - `--planners`: select one or more adapters, separated by commas. The included
   names are `pluto,diffusion,instructdriver,bev_mask,bev_rgb`.
 - `--map-cache-dir`: save processed town maps here and reuse them on later runs.
+- `--legacy-map-repairs`: enable repairs for duplicate and overlapping lane
+  polylines in older maps. Our experiments use Bench2Drive v0.0.3 with these
+  repairs; v0.0.4 fixes duplicated lane points.
 - `--split`: use the provided [route split](splits/bench2drive_base_train_val_split.json)
-  to hold out 50 validation routes; the remaining routes are used for training.
+  to hold out 50 validation routes from the v0.0.3 Base set; the remaining routes
+  are used for training.
   Without this option, all routes are used for training.
 
 The script calls the adapter for each frame, saves its outputs, and lists the
@@ -127,7 +127,7 @@ Each PKL contains model inputs, targets and sample metadata. The manifests list
 the cache files for each split. Use `--frame` to process a single frame per route,
 or `--stride` to subsample.
 
-### 4. Train the planner
+### 4. Train
 
 The cached data can be fed directly into the method's existing training
 pipeline. Scene preprocessing is performed offline and does not run again at
@@ -146,7 +146,7 @@ entry points under `baselines/`:
 
 Run an entry point with `--help` to see its training arguments.
 
-### 5. Evaluate on Bench2Drive
+### 5. Evaluate
 
 Closed-loop evaluation follows the [official Bench2Drive protocol](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#benchmark)
 with CARLA 0.9.15 and the 220 evaluation routes. Deploy the trained planner as a
