@@ -79,34 +79,44 @@ Run an entry point with `--help` to see its training arguments.
 
 ## Add a new planner
 
-Implement an adapter that accepts a `SceneRecord` and returns `inputs`,
-`targets`, and a `format` name. Register its factory in an importable module:
+Create `b2d_plan/adapters/my_planner.py`. Its adapter takes a `SceneRecord`
+and converts the shared scene information into the model's inputs and targets:
 
 ```python
-from b2d_plan.adapters import register_adapter
+from b2d_plan.adapters.registry import register_adapter
+
+class MyPlannerAdapter:
+    def __call__(self, record):
+        # Build the model's inputs and targets from record.
+        return {"inputs": ..., "targets": ..., "format": "my_planner"}
 
 @register_adapter("my_planner")
 def build_adapter(context):
-    return MyPlannerAdapter()  # implements __call__(record)
+    return MyPlannerAdapter()
 ```
+
+Add this import to `b2d_plan/adapters/__init__.py` so the adapter is registered
+when preprocessing starts:
+
+```python
+from . import my_planner
+```
+
+Then select it with `--planners my_planner`:
 
 ```bash
 python -m b2d_plan.preprocess \
-  --adapter-module my_package.adapter --planners my_planner \
+  --planners my_planner \
   --data-root data/routes --maps data/maps \
   --map-cache-dir cache/maps --output cache/planners
 ```
 
-The module must be installed or available on PYTHONPATH. The shared command
-handles frame iteration, adapter invocation, cache writing and train/validation
-file lists. Adapter-specific settings can be supplied with `--adapter-config`,
-a JSON object mapping adapter names to option dictionaries, accessible through
-`context.options`. Installed packages can also register factories through the
-`b2d_plan.adapters` entry-point group.
+The preprocessing script calls the adapter for each frame, saves the samples,
+and writes the training/validation cache file lists. The adapter only needs to
+construct the model-specific data from the shared scene record.
 
-Connect the generated samples to the new method's own Dataset and training
-code. A new planner does not need to adopt a Bench2Drive-Plan training framework.
-The five included baselines provide working examples.
+For training, connect these caches to the new method's own Dataset and training
+code. The five included baselines provide examples.
 
 Source provenance and local verification records are under `docs/`.
 See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled source attribution.
