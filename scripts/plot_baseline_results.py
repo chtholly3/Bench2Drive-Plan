@@ -39,7 +39,10 @@ def main():
     fig.text(.035,.055,'Ability mean is the unweighted average of the five driving abilities.',fontsize=11,color='#52677b')
     plt.subplots_adjust(left=.035,right=.975,bottom=.13,top=.76)
     for suffix in ['png','svg']:
-        fig.savefig(assets/f'baseline_results.{suffix}',facecolor='white',bbox_inches='tight',pad_inches=.15)
+        path=assets/f'baseline_results.{suffix}'
+        fig.savefig(path,facecolor='white',bbox_inches='tight',pad_inches=.15)
+        if suffix=='svg':
+            path.write_text('\n'.join(line.rstrip() for line in path.read_text().splitlines())+'\n')
     plt.close(fig)
 
 
