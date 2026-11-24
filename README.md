@@ -4,9 +4,8 @@
 benchmark for training and closed-loop evaluation.** It enables privileged
 planners to be trained on Bench2Drive and evaluated under the same scenarios,
 simulation environment, controller, and metrics as sensor-based end-to-end
-methods. A shared scene preprocessing pipeline and planner-specific adapters
-connect each planner to this setting. We provide five planner baselines, and
-you can integrate additional privileged planners by following the guide below.
+methods. We provide five planner baselines, and you can integrate additional
+privileged planners by following the guide below.
 
 ![Overview of Bench2Drive-Plan](assets/overview.png)
 
@@ -17,8 +16,8 @@ you can integrate additional privileged planners by following the guide below.
 The benchmark includes [PLUTO](https://arxiv.org/abs/2404.14327),
 [Diffusion Planner](https://arxiv.org/abs/2501.15564), and
 [InstructDriver](https://arxiv.org/abs/2406.07296), alongside two raster baselines
-developed for Bench2Drive-Plan: **BEV-RGB** and **BEV-Mask**, together covering
-vectorized, text-based, and raster input representations.
+developed for Bench2Drive-Plan: **BEV-RGB** and **BEV-Mask**. Together, these
+planners cover vectorized, text-based, and raster input representations.
 
 <p align="center">
 <picture>
