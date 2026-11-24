@@ -62,7 +62,15 @@ usage, data formats, and field descriptions. A planner-specific adapter is then
 needed to select and organize this information into the inputs and training
 targets required by the planner.
 
-Create `b2d_plan/adapters/my_planner.py`:
+Create the adapter directory:
+
+```text
+b2d_plan/adapters/my_planner/
+├── __init__.py
+└── adapter.py
+```
+
+Implement and register the adapter in `my_planner/adapter.py`:
 
 ```python
 from b2d_plan.adapters.registry import register_adapter
@@ -77,7 +85,14 @@ def build_adapter(context):
     return MyPlannerAdapter()
 ```
 
-Add this import to `b2d_plan/adapters/__init__.py` so preprocessing can find it:
+In `my_planner/__init__.py`, import the adapter and its registration function:
+
+```python
+from .adapter import MyPlannerAdapter, build_adapter
+```
+
+Finally, add this import to `b2d_plan/adapters/__init__.py` so preprocessing can
+find the new adapter:
 
 ```python
 from . import my_planner
