@@ -24,7 +24,6 @@ from PIL import Image
 from torchvision import transforms as T
 from privileged_route_planner import PrivilegedRoutePlanner
 from pid_controller import PIDController
-from planner import RoutePlanner
 from leaderboard.autoagents import autonomous_agent
 from pyquaternion import Quaternion
 from scipy.optimize import fsolve
@@ -84,7 +83,6 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
         self.config = GlobalConfig()
         self.world_map = CarlaDataProvider.get_map()
         map_name = CarlaDataProvider.get_map().name.split('/')[-1]
-        pass
         map_filename = f'{map_name}.h5'
         _map_dir = os.environ['B2D_RASTER_MAPS']
         maps_h5_path = os.path.join(_map_dir, map_filename)
@@ -95,7 +93,6 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
         self.takeover = False
         self.stop_time = 0
         self.takeover_time = 0
-        self.save_path = None
         self.last_steers = deque()
         self.lat_ref, self.lon_ref = (42.0, 2.0)
         control = carla.VehicleControl()
@@ -103,9 +100,12 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
         control.throttle = 0.0
         control.brake = 0.0
         self.prev_control = control
-        self.coor2topdown = np.array([[1.0, 0.0, 0.0, 0.0], [0.0, -1.0, 0.0, 0.0], [0.0, 0.0, -1.0, 50.0], [0.0, 0.0, 0.0, 1.0]])
-        topdown_intrinsics = np.array([[548.993771650447, 0.0, 256.0, 0], [0.0, 548.993771650447, 256.0, 0], [0.0, 0.0, 1.0, 0], [0, 0, 0, 1.0]])
-        self.coor2topdown = topdown_intrinsics @ self.coor2topdown
+        self.save_path = None
+        save_root = os.environ.get('SAVE_PATH')
+        if save_root:
+            self.save_path = pathlib.Path(save_root) / self.save_name
+            self.save_path.mkdir(parents=True, exist_ok=True)
+            (self.save_path / 'meta').mkdir(exist_ok=True)
 
     def _init(self):
         try:
@@ -125,10 +125,7 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
             solution = fsolve(equations, initial_guess)
             self.lat_ref, self.lon_ref = (solution[0], solution[1])
         except Exception as e:
-            pass
             self.lat_ref, self.lon_ref = (0, 0)
-        self._route_planner = RoutePlanner(self.config.route_planner_min_distance, self.config.route_planner_max_distance)
-        self._route_planner.set_route(self.org_dense_route_world_coord)
         self._vehicle = CarlaDataProvider.get_hero_actor()
         self._world = self._vehicle.get_world()
         distance_to_road = self.org_dense_route_world_coord[0][0].location.distance(self._vehicle.get_location())
@@ -233,7 +230,7 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
                     if real_actor is not None:
                         loc = real_actor.get_location()
                 except:
-                    pass
+                    raise
             if loc:
                 dist = hero_location.distance(loc)
                 if dist >= 90.0:
@@ -307,7 +304,7 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
         batch_feature = {'raster': batch_feature}
         out = self.model(batch_feature)
         out = out['trajectory'].data[0][:, :2].detach().cpu().numpy()
-        steer_traj, throttle_traj, brake_traj, metadata_traj = self.pidcontroller.control_pid(out, tick_data['speed'], (0, 0))
+        steer_traj, throttle_traj, brake_traj, metadata_traj = self.pidcontroller.control_pid(out, tick_data['speed'])
         if brake_traj < 0.05:
             brake_traj = 0.0
         if throttle_traj > brake_traj:
@@ -329,248 +326,11 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
         self.pid_metadata['plan'] = out.tolist()
         metric_info = self.get_metric_info()
         self.metric_info[self.step] = metric_info
+        if self.save_path is not None:
+            self.save(tick_data)
         self.prev_control = control
         return control
 
-    def trans2ego(self, query_xy, theta_to_lidar, traj):
-        rotation_matrix = np.array([[np.cos(theta_to_lidar), -np.sin(theta_to_lidar)], [np.sin(theta_to_lidar), np.cos(theta_to_lidar)]])
-        future_np = []
-        for poi in traj:
-            poi_np = np.array([poi[0] - query_xy[0], -poi[1] + query_xy[1]])
-            local_poi = rotation_matrix @ poi_np
-            future_np.append(local_poi)
-        return future_np
-
-    def plutotrans(self, center_xy, center_angle, positions):
-        rotate_mat = np.array([[np.cos(center_angle), -np.sin(center_angle)], [np.sin(center_angle), np.cos(center_angle)]], dtype=np.float64)
-        positions = np.asarray(positions)
-        positions = np.matmul(positions - center_xy, rotate_mat)
-        return positions
-
-    def draw_vertical_text_box(self, img, text, pos, font_scale, thickness, color=(255, 255, 255)):
-        """
-        在指定位置绘制竖直的文本框
-        pos: (u, v) 圆点的像素坐标
-        """
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        (tw, th), baseline = cv2.getTextSize(text, font, font_scale, thickness)
-        pad = 4
-        text_img = np.zeros((th + pad, tw + pad, 3), dtype=np.uint8)
-        cv2.putText(text_img, text, (pad // 2, th), font, font_scale, (255, 255, 255), thickness, cv2.LINE_AA)
-        rotated_text = cv2.rotate(text_img, cv2.ROTATE_90_CLOCKWISE)
-        rw, rh = (rotated_text.shape[1], rotated_text.shape[0])
-        start_u = pos[0] - rw // 2
-        start_v = pos[1] + 10
-        if start_v + rh > img.shape[0] or start_u < 0 or start_u + rw > img.shape[1]:
-            return img
-        cv2.rectangle(img, (start_u - 1, start_v - 1), (start_u + rw + 1, start_v + rh + 1), (0, 0, 0), -1)
-        mask = rotated_text > 0
-        img[start_v:start_v + rh, start_u:start_u + rw][mask] = rotated_text[mask]
-        return img
-
-    def draw_agents_info(self, img, positions, query_xy, theta_to_lidar, categories=None, color=(0, 0, 255)):
-        """
-        categories: 可选的 int 列表，与 positions 一一对应
-        """
-        pts_np = np.array(positions)
-        ego_pts = self.plutotrans(query_xy, theta_to_lidar, pts_np)
-        ego_pts = np.asarray(ego_pts)
-        pts_4d = np.ones((4, ego_pts.shape[0]))
-        pts_4d[0, :] = -ego_pts[:, 1]
-        pts_4d[1, :] = ego_pts[:, 0]
-        pts_4d[2, :] = 0
-        pts_2d = (self.coor2topdown @ pts_4d).T
-        u = (pts_2d[:, 0] / pts_2d[:, 2]).astype(np.int32)
-        v = (pts_2d[:, 1] / pts_2d[:, 2]).astype(np.int32)
-        FONT = cv2.FONT_HERSHEY_SIMPLEX
-        CAT_FONT_SCALE = 0.3
-        TEXT_THICKNESS = 1
-        for i in range(len(u)):
-            if 0 <= u[i] < img.shape[1] and 0 <= v[i] < img.shape[0]:
-                cv2.circle(img, (u[i], v[i]), 3, color, -1)
-                if categories is not None and i < len(categories):
-                    cat_text = str(categories[i])
-                    cv2.putText(img, cat_text, (u[i] + 3, v[i] + 8), FONT, CAT_FONT_SCALE, color, TEXT_THICKNESS)
-        return img
-
-    def draw_self_axes(self, img, length=5.0):
-        pts_ego = np.array([[0.0, 0.0], [length, 0.0], [0.0, length]])
-        pts_4d = np.ones((4, 3))
-        pts_4d[0, :] = -pts_ego[:, 1]
-        pts_4d[1, :] = pts_ego[:, 0]
-        pts_4d[2, :] = 0
-        pts_2d = (self.coor2topdown @ pts_4d).T
-        u = (pts_2d[:, 0] / pts_2d[:, 2]).astype(np.int32)
-        v = (pts_2d[:, 1] / pts_2d[:, 2]).astype(np.int32)
-        origin = (u[0], v[0])
-        x_axis = (u[1], v[1])
-        y_axis = (u[2], v[2])
-        cv2.line(img, origin, x_axis, (0, 0, 255), 2, cv2.LINE_AA)
-        cv2.line(img, origin, y_axis, (0, 255, 0), 2, cv2.LINE_AA)
-        cv2.putText(img, 'X', x_axis, cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1)
-        cv2.putText(img, 'Y', y_axis, cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1)
-        return img
-
-    def draw_vehicle_status(self, img, steer, throttle, brake):
-        start_x, start_y = (20, 30)
-        line_height = 25
-        status_text = [f'Steer:    {steer:.2f}', f'Throttle: {throttle:.2f}', f'Brake:    {brake:.2f}']
-        for i, text in enumerate(status_text):
-            y = start_y + i * line_height
-            cv2.putText(img, text, (start_x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
-        return img
-
-    def draw_traj_bev(self, traj, raw_img, canvas_size=(512, 512), thickness=3, is_ego=False, hue_start=120, hue_end=80):
-        if is_ego:
-            line = np.concatenate([np.zeros((1, 2)), traj], axis=0)
-        else:
-            line = traj
-        img = raw_img.copy()
-        pts_4d = np.stack([line[:, 1], line[:, 0], np.zeros(line.shape[0]), np.ones(line.shape[0])])
-        pts_2d = (self.coor2topdown @ pts_4d).T
-        pts_2d[:, 0] /= pts_2d[:, 2]
-        pts_2d[:, 1] /= pts_2d[:, 2]
-        mask = (pts_2d[:, 0] > 0) & (pts_2d[:, 0] < canvas_size[1]) & (pts_2d[:, 1] > 0) & (pts_2d[:, 1] < canvas_size[0])
-        if not mask.any():
-            return img
-        pts_2d = pts_2d[mask, 0:2]
-        if len(pts_2d) > 1:
-            dist = np.linalg.norm(np.diff(pts_2d, axis=0), axis=1)
-            keep = np.where(dist > 1e-05)[0]
-            pts_2d = np.concatenate([pts_2d[keep], pts_2d[-1:]], axis=0)
-        if len(pts_2d) >= 4:
-            try:
-                tck, u = splprep([pts_2d[:, 0], pts_2d[:, 1]], s=0)
-                unew = np.linspace(0, 1, 100)
-                smoothed_pts = np.stack(splev(unew, tck)).astype(int).T
-            except Exception as e:
-                pass
-                smoothed_pts = pts_2d.astype(int)
-        else:
-            smoothed_pts = pts_2d.astype(int)
-        num_points = len(smoothed_pts)
-        for i in range(num_points - 1):
-            hue = hue_start + (hue_end - hue_start) * (i / num_points)
-            hsv_color = np.array([[[hue, 255, 255]]], dtype=np.uint8)
-            rgb_color = cv2.cvtColor(hsv_color, cv2.COLOR_HSV2RGB).flatten()
-            color = (int(rgb_color[0]), int(rgb_color[1]), int(rgb_color[2]))
-            p1 = tuple(smoothed_pts[i])
-            p2 = tuple(smoothed_pts[i + 1])
-            cv2.line(img, p1, p2, color=color, thickness=thickness)
-        return img
-
-    def draw_other_vehicles_bev(self, vehicle_corners, query_xy, theta_to_lidar, img, color=(255, 64, 64), thickness=2):
-        """在 BEV 图上绘制其他车辆的外接框。"""
-        if not vehicle_corners:
-            return img
-        for corners in vehicle_corners:
-            if corners is None or len(corners) < 3:
-                continue
-            coords = self.trans2ego(query_xy, theta_to_lidar, corners)
-            coords = np.asarray(coords, dtype=np.float64)
-            pts_4d = np.ones((4, coords.shape[0]))
-            pts_4d[0, :] = -coords[:, 1]
-            pts_4d[1, :] = coords[:, 0]
-            pts_4d[2, :] = 0
-            pts_2d = (self.coor2topdown @ pts_4d).T
-            u = pts_2d[:, 0] / pts_2d[:, 2]
-            v = pts_2d[:, 1] / pts_2d[:, 2]
-            pts_pixel = np.stack([u, v], axis=1).astype(np.int32)
-            cv2.polylines(img, [pts_pixel], isClosed=True, color=color, thickness=thickness)
-        return img
-
-    def draw_polygons_bev(self, polygon_list, query_xy, theta_to_lidar, img, color=(0, 255, 0), thickness=2, fill=False):
-        for poly in polygon_list:
-            if poly is None or poly.is_empty:
-                continue
-            coords = np.array(poly.exterior.coords)
-            coords = self.trans2ego(query_xy, theta_to_lidar, coords)
-            coords = np.asarray(coords)
-            pts_4d = np.ones((4, coords.shape[0]))
-            pts_4d[0, :] = coords[:, 1]
-            pts_4d[1, :] = coords[:, 0]
-            pts_4d[2, :] = 0
-            pts_2d = (self.coor2topdown @ pts_4d).T
-            u = pts_2d[:, 0] / pts_2d[:, 2]
-            v = pts_2d[:, 1] / pts_2d[:, 2]
-            pts_pixel = np.stack([u, v], axis=1).astype(np.int32)
-            if fill:
-                cv2.fillPoly(img, [pts_pixel], color=color)
-            else:
-                cv2.polylines(img, [pts_pixel], isClosed=True, color=color, thickness=thickness)
-        return img
-
-    def draw_lanes_bev(self, query_xy, theta_to_lidar, raw_img, canvas_size=(512, 512), color_center=(255, 255, 255), color_side=(200, 200, 200), thickness=2):
-        """
-        lanes: List of tuples/dicts, 每个元素包含 (center_line, left_bound, right_bound)
-            每个 bound 都是 shapely.geometry.LineString
-        """
-        img = raw_img.copy()
-        radius = 120.0
-        x_min, x_max = (query_xy[0] - radius, query_xy[0] + radius)
-        y_min, y_max = (query_xy[1] - radius, query_xy[1] + radius)
-        patch = box(x_min, y_min, x_max, y_max)
-        lane_keys = tool.fast_intersection_query_keys(self.lane_polygons, patch, self.lane_tree)
-        for lane_key in lane_keys:
-            lane = self.lane_info[lane_key]
-            for i, line_string in enumerate(lane):
-                if line_string.is_empty:
-                    continue
-                coords = np.array(line_string.coords)
-                coords = self.trans2ego(query_xy, theta_to_lidar, coords)
-                coords = np.asarray(coords)
-                pts_4d = np.stack([coords[:, 1], coords[:, 0], np.zeros(len(coords)), np.ones(len(coords))])
-                pts_2d = (self.coor2topdown @ pts_4d).T
-                pts_2d[:, 0] /= pts_2d[:, 2]
-                pts_2d[:, 1] /= pts_2d[:, 2]
-                pts_pixel = pts_2d[:, :2].astype(np.int32)
-                current_color = color_center if i == 0 else color_side
-                cv2.polylines(img, [pts_pixel], isClosed=False, color=current_color, thickness=thickness)
-        return img
-
-    def draw_map_lanes_bev(self, img, lane_list, query_xy, theta_to_lidar, sample_dist=10.0):
-        line_configs = [{'color': (0, 255, 255), 'label': True}, {'color': (200, 200, 200), 'label': True}, {'color': (200, 200, 200), 'label': False}]
-        for lane in lane_list:
-            for i, line in enumerate(lane):
-                if line is None or line.is_empty:
-                    continue
-                all_coords = np.array(line.coords)
-                img = self.draw_single_line(img, all_coords, query_xy, theta_to_lidar, color=line_configs[i]['color'], thickness=1)
-                if line_configs[i]['label']:
-                    line_len = line.length
-                    distances = np.arange(0, line_len, sample_dist)
-                    sampled_points = [line.interpolate(d) for d in distances]
-                    label_coords = [(p.x, p.y) for p in sampled_points]
-                    img = self.draw_agents_info(img, label_coords, query_xy, theta_to_lidar, color=line_configs[i]['color'])
-        return img
-
-    def draw_single_line(self, img, coords, query_xy, theta_to_lidar, color, thickness=3):
-        """辅助函数：仅画线，不带坐标。已加粗线条并保持平滑。"""
-        ego_pts = np.array(self.plutotrans(query_xy, theta_to_lidar, coords))
-        if ego_pts.shape[0] < 2:
-            return img
-        pts_4d = np.ones((4, ego_pts.shape[0]))
-        pts_4d[0, :] = -ego_pts[:, 1]
-        pts_4d[1, :] = ego_pts[:, 0]
-        pts_4d[2, :] = 0
-        pts_2d = (self.coor2topdown @ pts_4d).T
-        u = (pts_2d[:, 0] / pts_2d[:, 2]).astype(np.int32)
-        v = (pts_2d[:, 1] / pts_2d[:, 2]).astype(np.int32)
-        pts_pixel = np.stack([u, v], axis=1)
-        cv2.polylines(img, [pts_pixel], isClosed=False, color=color, thickness=thickness, lineType=cv2.LINE_AA)
-        return img
-
-    def concat_images_horizontal(self, img1, img2):
-        """
-        将两张图像水平并列拼接
-        :param img1: 第一张图像 (numpy array)
-        :param img2: 第二张图像 (numpy array)
-        :return: 拼接后的图像
-        """
-        if img1.shape[0] != img2.shape[0]:
-            new_width = int(img2.shape[1] * img1.shape[0] / img2.shape[0])
-            img2 = cv.resize(img2, (new_width, img1.shape[0]))
-        return cv.hconcat([img1, img2])
 
     def destroy(self):
         del self.model
@@ -585,3 +345,21 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
         y = scale * EARTH_RADIUS_EQUA * math.log(math.tan((90.0 + self.lat_ref) * math.pi / 360.0)) - my
         x = mx - scale * self.lon_ref * math.pi * EARTH_RADIUS_EQUA / 180.0
         return np.array([x, y])
+
+    def save(self, tick_data):
+        """Save raw sensor images and evaluation metadata without drawing overlays."""
+        if self.save_path is None:
+            return
+        frame = self.step
+        for camera, image in tick_data.get('imgs', {}).items():
+            folder = self.save_path / camera.lower().replace('cam_', 'rgb_', 1)
+            folder.mkdir(exist_ok=True)
+            Image.fromarray(image).save(folder / f'{frame:04d}.png')
+        if 'bev' in tick_data:
+            folder = self.save_path / 'bev'
+            folder.mkdir(exist_ok=True)
+            Image.fromarray(tick_data['bev']).save(folder / f'{frame:04d}.png')
+        with (self.save_path / 'meta' / f'{frame:04d}.json').open('w') as stream:
+            json.dump(self.pid_metadata, stream, indent=4)
+        with (self.save_path / 'metric_info.json').open('w') as stream:
+            json.dump(self.metric_info, stream, indent=4)

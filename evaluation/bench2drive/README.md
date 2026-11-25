@@ -5,9 +5,10 @@ not vendor Bench2Drive, checkpoints, generated results, or map caches.
 
 ## Layout
 
-- `common/`: one parameterized PID controller plus the two route-planning
-  implementations found across the evaluated agents (`vector_*` and
-  `raster_*`). They remain separate because their behavior is not identical.
+- `common/`: one parameterized PID controller and one privileged route planner.
+  All agents share the raster variant's route tracking and traffic-light lookup;
+  BEV agents use its near/far points at offsets 20/200. The other agents consume
+  the traffic-light result and do not use these two points for control.
 - `pluto/`, `bev_mask/`, `bev_rgb/`, `instructdriver/`, `diffusion/`: one
   evaluation agent and its planner-specific feature/tool code.
 - `scripts/build_bench2drive_team_code.py`: assembles the selected adapter into
@@ -34,18 +35,16 @@ Required environment variables:
 | InstructDriver | `B2D_MAP_CACHE`, `B2D_INSTRUCT_BASE_MODEL`, `B2D_INSTRUCT_ADAPTER` |
 | Diffusion | `B2D_MAP_CACHE`, `B2D_SPEED_LIMITS` |
 
-The imported agents omit frame dumps, metric JSON dumps, and plotting helpers.
-The route planner's in-memory `save()` / `load()` operations are retained:
-those snapshot a route index for forecasting and are part of planner behavior.
+Set `SAVE_PATH` to enable each agent's `save(tick_data)`: available raw camera
+and BEV images, per-frame `meta/*.json`, and accumulated `metric_info.json`.
+Images are saved without custom overlays. Frame filenames use the simulation
+step so successive saves cannot overwrite each other. Sensors absent from an
+agent's input are skipped. InstructDriver currently supplies metadata only.
 
-The two route variants were identified by comparing every `planner.py` under
-the local evaluated `team_code*` directories. After normalizing line endings,
-there are exactly two implementations. The raster implementation is bundled
-in seven directories and the vector implementation in five; two of the seven
-raster copies (InstructDriver variants) are imported but never instantiated.
+The route planner's in-memory `save()` / `load()` snapshot the route index and
+are retained separately from agent output saving.
 
-## Maintainer import
-
-`scripts/import_bench2drive_evaluation.py` records the local provenance and
-repeatable cleanup. Run it with Python 3.9+ after intentionally updating the
-source agents, then review the resulting diff.
+PID uses predicted waypoints and measured speed only; it has no target argument.
+The speed multiplier remains 10 for the other baselines and 2 for InstructDriver.
+Ordinary RoutePlanner instances and unused navigation calculations were removed.
+These adapters are maintained directly; the old destructive importer was retired.

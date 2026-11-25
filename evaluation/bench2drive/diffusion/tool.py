@@ -43,7 +43,6 @@ def _load_lane_speed_cache(map_name: str) -> bool:
         if not isinstance(data, dict):
             return False
         SPEED_LIMIT_BY_LANE = data
-        pass
         return True
     except Exception as e:
         warnings.warn(f'[speed_limit] failed to load lane cache {cache_file}: {e}')
@@ -55,7 +54,6 @@ def _save_lane_speed_cache(map_name: str) -> None:
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         with open(cache_file, 'wb') as f:
             pickle.dump(SPEED_LIMIT_BY_LANE, f, protocol=pickle.HIGHEST_PROTOCOL)
-        pass
     except Exception as e:
         warnings.warn(f'[speed_limit] failed to save lane cache {cache_file}: {e}')
 
@@ -104,7 +102,6 @@ def init_speed_limit_lookup(map_name: str, lane_info: Dict[Any, Any]=None) -> bo
         locations_rh[:, 1] = -locations_rh[:, 1]
         SPEED_LIMIT_TREE = cKDTree(locations_rh)
         SPEED_LIMIT_VALUES = speed_limits / 3.6
-        pass
         if lane_info is not None:
             _build_or_update_lane_speed_cache(map_name, lane_info)
         return True
@@ -282,8 +279,6 @@ def get_map_features(next_traffic_light, route_ids, next_lane, lane_info, lane_p
         if feature_type == 'lane':
             lane_key = feature_key
             lane = lane_info[lane_key]
-            if np.asarray(lane[0].coords).shape == ():
-                pass
             if lane_key in light_keys and state is not None:
                 if state == carla.TrafficLightState.Red:
                     tls_one_hot = [0, 0, 1, 0]
@@ -418,7 +413,6 @@ def fast_intersection_query_keys(polygons_dict, target_square, tree) -> List[Any
 def interpolate_polyline(points: np.ndarray, t: int) -> np.ndarray:
     """copy from av2-api"""
     if points.ndim != 2:
-        pass
         raise ValueError('Input array must be (N,2) or (N,3) in shape.')
     n, _ = points.shape
     eq_spaced_points = np.linspace(0, 1, t)
@@ -664,6 +658,7 @@ def route_lane_correction(route_lane_ids: List[Any], next_lane: Dict[Any, List[A
                     end_idx = route_lane_ids.index(end_lane_id)
                     route_lane_ids = forward_path + route_lane_ids[end_idx + 1:]
                 except ValueError:
+                    # Keep the current route when the candidate endpoint is absent.
                     pass
     if len(route_lane_ids) >= 2:
         bridged_route = [route_lane_ids[0]]

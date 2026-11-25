@@ -185,7 +185,6 @@ def get_keys_for_points_in_polygons(points_list, polygons_dict, tree) -> List[Li
 def interpolate_polyline(points: np.ndarray, t: int) -> np.ndarray:
     """copy from av2-api"""
     if points.ndim != 2:
-        pass
         raise ValueError('Input array must be (N,2) or (N,3) in shape.')
     n, _ = points.shape
     eq_spaced_points = np.linspace(0, 1, t)
@@ -232,8 +231,6 @@ def get_map_features(query_xy, lane_polygons, lane_tree, crs_info, crs_tree, lan
     polygon_road_block_id = np.zeros(M, dtype=np.int32)
     for idx, lane_key in enumerate(lane_keys):
         lane = lane_info[lane_key]
-        if np.asarray(lane[0].coords).shape == ():
-            pass
         centerline = interpolate_polyline(np.asarray(lane[0].coords), P + 1)
         left_bound = interpolate_polyline(np.asarray(lane[1].coords), P + 1)
         right_bound = interpolate_polyline(np.asarray(lane[2].coords), P + 1)
@@ -396,7 +393,6 @@ def _trim_discrete_path(path_points: List[Tuple[float, float]], query_xy: Tuple[
         if trimmed_coords and trimmed_coords[-1] != (end_line.x, end_line.y):
             trimmed_coords.append((end_line.x, end_line.y))
     except Exception as e:
-        pass
         trimmed_coords = []
     np_trimmed_path = np.array(trimmed_coords)
     if np_trimmed_path.size > 0:
@@ -432,8 +428,6 @@ def get_reference_lines(query_xy, lane_polygons, lane_tree, route_ids, lane_info
 def _get_reference_line_feature(query_xy, lane_polygons, lane_tree, route_ids, lane_info, next_lane):
     radius = 100.0
     reference_lines = get_reference_lines(query_xy, lane_polygons, lane_tree, route_ids, lane_info, next_lane, length=radius)
-    if len(reference_lines) == 0:
-        pass
     n_points = int(radius / 1.0)
     position = np.zeros((len(reference_lines), n_points, 2), dtype=np.float64)
     vector = np.zeros((len(reference_lines), n_points, 2), dtype=np.float64)
@@ -442,43 +436,11 @@ def _get_reference_line_feature(query_xy, lane_polygons, lane_tree, route_ids, l
     for i, line in enumerate(reference_lines):
         subsample = line[::4][:n_points + 1]
         n_valid = len(subsample)
-        if n_valid <= 1:
-            pass
         position[i, :n_valid - 1] = subsample[:-1, :2]
         vector[i, :n_valid - 1] = np.diff(subsample[:, :2], axis=0)
         orientation[i, :n_valid - 1] = subsample[:-1, 2]
         valid_mask[i, :n_valid - 1] = True
-    if not os.path.exists(vis_path) and len(reference_lines) > 0:
-        try:
-            pass
-            plotted_count = 0
-            for i in range(len(reference_lines)):
-                valid_pts = position[i][valid_mask[i]]
-                if len(valid_pts) > 1:
-                    label_str = f'Line {i}' if plotted_count < 10 else ''
-                    line_plot = plt.plot(valid_pts[:, 0], valid_pts[:, 1], alpha=0.5, linewidth=2, label=label_str)
-                    current_color = line_plot[0].get_color()
-                    pass
-                    pass
-                    pass
-                    pass
-                    plotted_count += 1
-            pass
-            pass
-            pass
-            pass
-            pass
-            pass
-            if plotted_count > 0:
-                pass
-            pass
-            pass
-            pass
-        except Exception as e:
-            pass
     r_key_padding_mask = ~valid_mask.any(-1)
-    if r_key_padding_mask.any():
-        pass
     return {'position': position, 'vector': vector, 'orientation': orientation, 'valid_mask': valid_mask}
 
 def compute_trajectory_scores(trajectories: np.ndarray, lane_polygons: dict, lane_tree, agents: dict=None, agents_polygon: list=None, angle: float=0.0, query_xy: tuple=(0.0, 0.0), height: int=600, width: int=600, resolution: float=0.2, clip_distance: float=2.0, w_drivable: float=0.5, w_comfort: float=0.5, dt: float=0.1, acc_threshold: float=3.0, jerk_threshold: float=5.0):

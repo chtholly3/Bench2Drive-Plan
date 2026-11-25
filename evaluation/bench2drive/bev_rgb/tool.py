@@ -122,9 +122,6 @@ def get_stopline_from_trigger_volume(center_loc, yaw_deg, extent):
     left_vec = -right_vec
     pt_left_front = np.array([cx, cy]) - ey * forward_vec + ex * left_vec
     pt_right_front = np.array([cx, cy]) - ey * forward_vec + ex * right_vec
-    pass
-    pass
-    pass
     return (pt_left_front, pt_right_front)
 
 def _get_mask_from_door_vtx(door_lines, M_warp, _world_offset):

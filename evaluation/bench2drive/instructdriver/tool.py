@@ -84,18 +84,14 @@ def load_llm_and_args():
     """
     base_model_path = os.environ['B2D_INSTRUCT_BASE_MODEL']
     lora_adapter_path = os.environ['B2D_INSTRUCT_ADAPTER']
-    pass
     base_model = AutoModelForCausalLM.from_pretrained(base_model_path, torch_dtype=torch.bfloat16, device_map='cuda', trust_remote_code=True)
-    pass
     model = PeftModel.from_pretrained(base_model, lora_adapter_path)
     model = model.merge_and_unload()
-    pass
     tokenizer = AutoTokenizer.from_pretrained(base_model_path, trust_remote_code=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     model = model.bfloat16().cuda()
     model.eval()
-    pass
     return QwenGenerator(model, tokenizer)
 
 def get_keys_for_points_in_polygons(points_list, polygons_dict, tree) -> List[List[Any]]:
@@ -317,7 +313,6 @@ def get_keys_for_points_in_polygons(points_list, polygons_dict, tree) -> List[Li
 def interpolate_polyline(points: np.ndarray, t: int) -> np.ndarray:
     """copy from av2-api"""
     if points.ndim != 2:
-        pass
         raise ValueError('Input array must be (N,2) or (N,3) in shape.')
     n, _ = points.shape
     eq_spaced_points = np.linspace(0, 1, t)
