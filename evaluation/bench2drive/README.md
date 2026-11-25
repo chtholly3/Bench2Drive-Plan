@@ -20,8 +20,42 @@ Example:
 python scripts/build_bench2drive_team_code.py pluto /tmp/team_code_pluto
 ```
 
-Use `/tmp/team_code_pluto/agent.py` as `TEAM_AGENT`. The agent configuration is
-`CONFIG+CHECKPOINT`, matching the existing Bench2Drive launcher convention.
+Use `/tmp/team_code_pluto/agent.py` as `TEAM_AGENT`.
+
+## Evaluation configs
+
+The `configs/` directory supplies model configurations, not training configs.
+For Pluto, BEV Mask, BEV RGB and Diffusion, set `TEAM_CONFIG` to
+`/absolute/path/to/CONFIG+/absolute/path/to/CHECKPOINT`. If the launcher appends
+a run name, use `CONFIG+CHECKPOINT+RUN_NAME`.
+
+| Planner | Config | Model code on `PYTHONPATH` |
+| --- | --- | --- |
+| Pluto | `configs/pluto.yaml` | `baselines/pluto/model` |
+| BEV Mask | `configs/bev_mask.yaml` | `baselines/bev_mask/model` |
+| BEV RGB | `configs/bev_rgb.yaml` | `baselines/bev_rgb/model` |
+| Diffusion | `configs/diffusion.json` | `baselines/diffusion/model` |
+| InstructDriver | `configs/instructdriver.env.example` | Not required |
+
+Use absolute paths and select only the matching baseline model directory:
+Pluto and the BEV models share the Python package name `src`. Configs remain
+in this repository; the team-code assembly script does not copy them.
+
+The BEV configs use 38 Mask channels and 3 RGB channels, with 80 output poses
+over 8 seconds. Both disable backbone pretrained initialization because the
+agent loads an evaluation checkpoint. Features are built by the agent, not a
+nuPlan raster feature builder.
+
+Diffusion reads JSON, not YAML. Its config includes the vector model settings
+and embedded normalizers matching the local `ckpt_6_6/args.json`; training-only
+settings and machine-specific paths are omitted. Use the normalizers belonging
+to the selected checkpoint if evaluating a different training run.
+
+InstructDriver does not read a model YAML. Edit and source its environment
+template to select the base model and LoRA adapter; `unused+unused` preserves
+the agent's two-field argument format. Map-cache paths for all planners remain
+environment variables, listed below. These templates do not validate checkpoint
+compatibility or launch Bench2Drive.
 
 Runtime model code comes from the corresponding `baselines/<planner>/model`
 directory by adding it to `PYTHONPATH`; weights are intentionally external.
