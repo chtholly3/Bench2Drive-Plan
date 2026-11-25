@@ -6,7 +6,6 @@ import logging
 import pickle
 import math
 import os
-import matplotlib.pyplot as plt
 from os.path import join
 import gzip, json, pickle
 import numpy as np

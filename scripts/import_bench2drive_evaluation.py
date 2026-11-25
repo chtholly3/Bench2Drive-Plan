@@ -21,14 +21,11 @@ WSZ = Path("/data/wangshengzhe/b2d/Bench2Drive/leaderboard")
 
 FILES = {
     "common/config.py": SWYL / "team_code_pluto/config.py",
-    "common/vector/pid_controller.py": SWYL / "team_code_pluto/pid_controller.py",
-    "common/vector/planner.py": SWYL / "team_code_pluto/planner.py",
-    "common/vector/privileged_route_planner.py": SWYL / "team_code_pluto/privileged_route_planner.py",
-    "common/raster/pid_controller.py": SWYL / "team_code_mask/pid_controller.py",
-    "common/raster/planner.py": SWYL / "team_code_mask/planner.py",
-    "common/raster/privileged_route_planner.py": SWYL / "team_code_mask/privileged_route_planner.py",
-    "common/instructdriver/pid_controller.py": SWYL / "team_code_ins/pid_controller.py",
-    "common/diffusion/pid_controller.py": WSZ / "team_code_gt/pid_controller.py",
+    "common/pid_controller.py": SWYL / "team_code_pluto/pid_controller.py",
+    "common/vector_route_planner.py": SWYL / "team_code_pluto/planner.py",
+    "common/vector_privileged_route_planner.py": SWYL / "team_code_pluto/privileged_route_planner.py",
+    "common/raster_route_planner.py": SWYL / "team_code_mask/planner.py",
+    "common/raster_privileged_route_planner.py": SWYL / "team_code_mask/privileged_route_planner.py",
     "pluto/agent.py": SWYL / "team_code_pluto/pluto_agent.py",
     "pluto/feature.py": SWYL / "team_code_pluto/pluto_feature.py",
     "pluto/tool.py": SWYL / "team_code_pluto/pluto_tool.py",
@@ -56,6 +53,9 @@ REPLACEMENTS = {
     "full_cache_dir = '/data/swyl/b2d-cache/AAmap_cache'": "full_cache_dir = os.environ['B2D_MAP_CACHE']",
     "CACHE_PATH = '/data/wangshengzhe/b2d/AAmap_cache'": "CACHE_PATH = os.environ['B2D_MAP_CACHE']",
     "SPEED_LIMIT_PATH = '/data/wangshengzhe/b2d/speed_limits'": "SPEED_LIMIT_PATH = os.environ['B2D_SPEED_LIMITS']",
+    "dist_thresh=10):": "dist_thresh=10, speed_scale=10.0):",
+    "self.dist_thresh = dist_thresh": "self.dist_thresh = dist_thresh\n        self.speed_scale = speed_scale",
+    "* 10.0 / num_pairs": "* self.speed_scale / num_pairs",
 }
 
 
@@ -83,16 +83,48 @@ class RemoveEvaluationArtifacts(ast.NodeTransformer):
     def visit_Assign(self, node: ast.Assign):  # type: ignore[override]
         if any(isinstance(target, ast.Name) and target.id == "SAVE_PATH" for target in node.targets):
             return None
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id in {"save_path", "vis_path"}:
+                return None
+            if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
+                if target.value.id == "self" and target.attr == "debug":
+                    return None
         return self.generic_visit(node)
 
     def visit_Expr(self, node: ast.Expr):  # type: ignore[override]
         if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name) and node.value.func.id == "print":
             return ast.copy_location(ast.Pass(), node)
+        if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
+            owner = node.value.func.value
+            if isinstance(owner, ast.Name) and owner.id == "plt":
+                return ast.copy_location(ast.Pass(), node)
+            if isinstance(owner, ast.Attribute) and isinstance(owner.value, ast.Name):
+                if owner.value.id == "self" and owner.attr == "debug":
+                    return ast.copy_location(ast.Pass(), node)
         return self.generic_visit(node)
 
     def visit_FunctionDef(self, node: ast.FunctionDef):  # type: ignore[override]
-        if node.name == "save" or self._plots_to_file(node):
+        if node.name == "save" or node.name.startswith(("visualize", "render")):
             return None
+        return self.generic_visit(node)
+
+    def visit_Import(self, node: ast.Import):  # type: ignore[override]
+        if any(alias.name.startswith("matplotlib") for alias in node.names):
+            return None
+        return self.generic_visit(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef):  # type: ignore[override]
+        if node.name == "Plotter":
+            return None
+        return self.generic_visit(node)
+
+    def visit_With(self, node: ast.With):  # type: ignore[override]
+        for item in node.items:
+            expression = item.context_expr
+            if isinstance(expression, ast.Call) and isinstance(expression.func, ast.Name) and expression.func.id == "open":
+                if expression.args and isinstance(expression.args[0], ast.Constant):
+                    if isinstance(expression.args[0].value, str) and expression.args[0].value.startswith("/data/"):
+                        return None
         return self.generic_visit(node)
 
 
@@ -108,6 +140,9 @@ def clean_python(path: Path) -> None:
 
 
 def main() -> None:
+    common = OUT / "common"
+    if common.exists():
+        shutil.rmtree(common)
     for relative, source in FILES.items():
         if not source.is_file():
             raise FileNotFoundError(source)
@@ -115,6 +150,9 @@ def main() -> None:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, destination)
         if destination.suffix == ".py":
+            if relative == "instructdriver/agent.py":
+                text = destination.read_text(encoding="utf-8-sig")
+                destination.write_text(text.replace("PIDController()", "PIDController(speed_scale=2.0)"), encoding="utf-8")
             clean_python(destination)
         else:
             text = destination.read_text(encoding="utf-8-sig")

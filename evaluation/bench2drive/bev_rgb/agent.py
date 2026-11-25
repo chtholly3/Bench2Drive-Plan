@@ -332,22 +332,6 @@ class RasterAgent(autonomous_agent.AutonomousAgent):
         self.prev_control = control
         return control
 
-    def visualize_masks_overlay(self, road_mask, route_mask):
-        """
-        将 road_mask 和 route_mask 叠加可视化
-        :param road_mask: np.ndarray, 形状为 (H, W), 值通常为 0 或 255 (或 bool)
-        :param route_mask: np.ndarray, 形状为 (H, W), 值通常为 0 或 1 (或 bool)
-        """
-        road = road_mask.astype(np.uint8) * 255 if road_mask.max() <= 1 else road_mask.astype(np.uint8)
-        route = route_mask.astype(np.uint8) * 255 if route_mask.max() <= 1 else route_mask.astype(np.uint8)
-        h, w = road.shape
-        canvas = np.zeros((h, w, 3), dtype=np.uint8)
-        canvas[road > 0] = [100, 100, 100]
-        route_color = np.zeros_like(canvas)
-        route_color[route > 0] = [0, 0, 255]
-        output = cv.addWeighted(canvas, 1.0, route_color, 0.7, 0)
-        return output
-
     def trans2ego(self, query_xy, theta_to_lidar, traj):
         rotation_matrix = np.array([[np.cos(theta_to_lidar), -np.sin(theta_to_lidar)], [np.sin(theta_to_lidar), np.cos(theta_to_lidar)]])
         future_np = []

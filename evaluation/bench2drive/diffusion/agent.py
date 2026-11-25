@@ -618,6 +618,29 @@ class DiffusionAgent(autonomous_agent.AutonomousAgent):
                 img = self._draw_oriented_box_bev(img, center, heading, length, width, color=(255, 64, 64), thickness=2)
         return img
 
+    def destroy(self):
+        if len(self.trajectory_history) > 0:
+            try:
+                x_coords = [p[0] for p in self.trajectory_history]
+                y_coords = [p[1] for p in self.trajectory_history]
+                pass
+                pass
+                pass
+                pass
+                for i, (origin, traj, theta) in enumerate(self.future_trajectories):
+                    short_traj = traj[:20]
+                    pass
+                pass
+                pass
+                pass
+                pass
+                pass
+                pass
+            except Exception as e:
+                pass
+        del self.model
+        torch.cuda.empty_cache()
+
     def gps_to_location(self, gps):
         EARTH_RADIUS_EQUA = 6378137.0
         lat, lon = gps

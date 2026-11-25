@@ -88,6 +88,56 @@ class PlutoAgent(autonomous_agent.AutonomousAgent):
         topdown_intrinsics = np.array([[548.993771650447, 0.0, 256.0, 0], [0.0, 548.993771650447, 256.0, 0], [0.0, 0.0, 1.0, 0], [0, 0, 0, 1.0]])
         self.coor2topdown = topdown_intrinsics @ self.coor2topdown
 
+    def _init(self):
+        try:
+            locx, locy = (self._global_plan_world_coord[0][0].location.x, self._global_plan_world_coord[0][0].location.y)
+            lon, lat = (self._global_plan[0][0]['lon'], self._global_plan[0][0]['lat'])
+            EARTH_RADIUS_EQUA = 6378137.0
+
+            def equations(vars):
+                x, y = vars
+                scale = math.cos(x * math.pi / 180.0)
+                eq1 = (lon - y) * (math.pi * EARTH_RADIUS_EQUA * scale) / 180.0 - locx
+                term_ref = math.log(math.tan((90 + x) * math.pi / 360.0))
+                term_curr = math.log(math.tan((90 + lat) * math.pi / 360.0))
+                eq2 = (term_ref - term_curr) * EARTH_RADIUS_EQUA + locy
+                return [eq1, eq2]
+            initial_guess = [lat, lon]
+            solution = fsolve(equations, initial_guess)
+            self.lat_ref, self.lon_ref = (solution[0], solution[1])
+        except Exception as e:
+            pass
+            self.lat_ref, self.lon_ref = (0, 0)
+        self._route_planner = RoutePlanner(4.0, 50.0, lat_ref=self.lat_ref, lon_ref=self.lon_ref)
+        self._route_planner.set_route(self._global_plan, True)
+        self._vehicle = CarlaDataProvider.get_hero_actor()
+        self._world = self._vehicle.get_world()
+        distance_to_road = self.org_dense_route_world_coord[0][0].location.distance(self._vehicle.get_location())
+        starts_with_parking_exit = distance_to_road > 2
+        self._waypoint_planner = PrivilegedRoutePlanner(self.config)
+        self._waypoint_planner.setup_route(self.org_dense_route_world_coord, self._world, self.world_map, starts_with_parking_exit, self._vehicle.get_location())
+        self._waypoint_planner.save()
+        trajectory = self._waypoint_planner.original_route_points
+        rp = self._waypoint_planner.route_points
+        pass
+        pass
+        pass
+        pass
+        pass
+        pass
+        pass
+        pass
+        pass
+        pass
+        pass
+        pass
+        trajectory = [(float(item[0]), -float(item[1])) for item in trajectory]
+        self._trajectory = trajectory.copy()
+        self.route_ids = tool.get_lane_ids_from_trajectory(self.lane_polygons, self.next_lane, trajectory, self.lane_tree)
+        pass
+        self.initialized = True
+        self.metric_info = {}
+
     def sensors(self):
         sensors = [{'type': 'sensor.other.imu', 'x': -1.4, 'y': 0.0, 'z': 0.0, 'roll': 0.0, 'pitch': 0.0, 'yaw': 0.0, 'sensor_tick': 0.05, 'id': 'IMU'}, {'type': 'sensor.other.gnss', 'x': -1.4, 'y': 0.0, 'z': 0.0, 'roll': 0.0, 'pitch': 0.0, 'yaw': 0.0, 'sensor_tick': 0.01, 'id': 'GPS'}, {'type': 'sensor.speedometer', 'reading_frequency': 20, 'id': 'SPEED'}, {'type': 'sensor.camera.rgb', 'x': 0.0, 'y': 0.0, 'z': 50.0, 'roll': 0.0, 'pitch': -90.0, 'yaw': 0.0, 'width': 512, 'height': 512, 'fov': 5 * 10.0, 'id': 'bev'}]
         return sensors

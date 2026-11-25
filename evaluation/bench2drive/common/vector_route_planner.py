@@ -5,24 +5,6 @@ import math
 EARTH_RADIUS_EQUA = 6378137.0
 DEBUG = int(os.environ.get('HAS_DISPLAY', 0))
 
-class Plotter(object):
-
-    def __init__(self, size):
-        self.size = size
-        self.clear()
-        self.title = str(self.size)
-
-    def clear(self):
-        from PIL import Image, ImageDraw
-        self.img = Image.fromarray(np.zeros((self.size, self.size, 3), dtype=np.uint8))
-        self.draw = ImageDraw.Draw(self.img)
-
-    def dot(self, pos, node, color=(255, 255, 255), r=2):
-        x, y = 5.5 * (pos - node)
-        x += self.size / 2
-        y += self.size / 2
-        self.draw.ellipse((x - r, y - r, x + r, y + r), color)
-
 class RoutePlanner(object):
 
     def __init__(self, min_distance, max_distance, debug_size=256, lat_ref=42.0, lon_ref=2.0):
@@ -31,7 +13,6 @@ class RoutePlanner(object):
         self.max_distance = max_distance
         self.mean = np.array([0.0, 0.0])
         self.scale = np.array([111324.60662786, 111319.490945])
-        self.debug = Plotter(debug_size)
         self.lat_ref = lat_ref
         self.lon_ref = lon_ref
 
@@ -53,7 +34,7 @@ class RoutePlanner(object):
                 self.route.append((pos, cmd))
 
     def run_step(self, gps):
-        self.debug.clear()
+        pass
         if len(self.route) == 1:
             return self.route[0]
         to_pop = 0
@@ -70,14 +51,14 @@ class RoutePlanner(object):
             r = 255 * int(distance > self.min_distance)
             g = 255 * int(self.route[i][1].value == 4)
             b = 255
-            self.debug.dot(gps, self.route[i][0], (r, g, b))
+            pass
         for _ in range(to_pop):
             if len(self.route) > 2:
                 self.route.popleft()
-        self.debug.dot(gps, self.route[0][0], (0, 255, 0))
-        self.debug.dot(gps, self.route[1][0], (255, 0, 0))
-        self.debug.dot(gps, gps, (0, 0, 255))
-        self.debug.show()
+        pass
+        pass
+        pass
+        pass
         return self.route[1]
 
     def gps_to_location(self, gps):

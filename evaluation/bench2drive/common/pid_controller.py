@@ -25,7 +25,7 @@ class PID(object):
 
 class PIDController(object):
 
-    def __init__(self, turn_KP=0.75, turn_KI=0.75, turn_KD=0.3, turn_n=40, speed_KP=5.0, speed_KI=0.5, speed_KD=1.0, speed_n=40, max_throttle=0.75, brake_speed=0.4, brake_ratio=1.1, clip_delta=0.25, aim_dist=4.0, angle_thresh=0.3, dist_thresh=10):
+    def __init__(self, turn_KP=0.75, turn_KI=0.75, turn_KD=0.3, turn_n=40, speed_KP=5.0, speed_KI=0.5, speed_KD=1.0, speed_n=40, max_throttle=0.75, brake_speed=0.4, brake_ratio=1.1, clip_delta=0.25, aim_dist=4.0, angle_thresh=0.3, dist_thresh=10, speed_scale=10.0):
         self.turn_controller = PID(K_P=turn_KP, K_I=turn_KI, K_D=turn_KD, n=turn_n)
         self.speed_controller = PID(K_P=speed_KP, K_I=speed_KI, K_D=speed_KD, n=speed_n)
         self.max_throttle = max_throttle
@@ -35,6 +35,7 @@ class PIDController(object):
         self.aim_dist = aim_dist
         self.angle_thresh = angle_thresh
         self.dist_thresh = dist_thresh
+        self.speed_scale = speed_scale
 
     def control_pid(self, waypoints, speed, target):
         """ Predicts vehicle control with a PID controller.
@@ -47,7 +48,7 @@ class PIDController(object):
         desired_speed = 0
         aim = waypoints[0]
         for i in range(num_pairs):
-            desired_speed += np.linalg.norm(waypoints[i + 1] - waypoints[i]) * 2.0 / num_pairs
+            desired_speed += np.linalg.norm(waypoints[i + 1] - waypoints[i]) * self.speed_scale / num_pairs
             norm = np.linalg.norm((waypoints[i + 1] + waypoints[i]) / 2.0)
             if abs(self.aim_dist - best_norm) > abs(self.aim_dist - norm):
                 aim = waypoints[i]
@@ -74,5 +75,5 @@ class PIDController(object):
         throttle = self.speed_controller.step(delta)
         throttle = np.clip(throttle, 0.0, self.max_throttle)
         throttle = throttle if not brake else 0.0
-        metadata = {'speed': float(speed.astype(np.float64)), 'steer': float(steer), 'throttle': float(throttle), 'brake': float(brake), 'wp_4': tuple(waypoints[3].astype(np.float64)), 'wp_3': tuple(waypoints[2].astype(np.float64)), 'wp_2': tuple(waypoints[1].astype(np.float64)), 'wp_1': tuple(waypoints[0].astype(np.float64)), 'aim': tuple(aim.astype(np.float64)), 'desired_speed': float(desired_speed.astype(np.float64)), 'angle': float(angle.astype(np.float64)), 'angle_last': float(angle_last.astype(np.float64)), 'angle_final': float(angle_final.astype(np.float64)), 'delta': float(delta.astype(np.float64))}
+        metadata = {'speed': float(speed.astype(np.float64)), 'steer': float(steer), 'throttle': float(throttle), 'brake': float(brake), 'wp_4': tuple(waypoints[3].astype(np.float64)), 'wp_3': tuple(waypoints[2].astype(np.float64)), 'wp_2': tuple(waypoints[1].astype(np.float64)), 'wp_1': tuple(waypoints[0].astype(np.float64)), 'aim': tuple(aim.astype(np.float64)), 'target': tuple(target.astype(np.float64)), 'desired_speed': float(desired_speed.astype(np.float64)), 'angle': float(angle.astype(np.float64)), 'angle_last': float(angle_last.astype(np.float64)), 'angle_target': float(angle_target.astype(np.float64)), 'angle_final': float(angle_final.astype(np.float64)), 'delta': float(delta.astype(np.float64))}
         return (steer, throttle, brake, metadata)

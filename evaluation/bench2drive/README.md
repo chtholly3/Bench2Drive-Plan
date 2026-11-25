@@ -5,8 +5,9 @@ not vendor Bench2Drive, checkpoints, generated results, or map caches.
 
 ## Layout
 
-- `common/`: shared control and route-planning code. The `vector` and `raster`
-  variants remain separate because their behavior is not identical.
+- `common/`: one parameterized PID controller plus the two route-planning
+  implementations found across the evaluated agents (`vector_*` and
+  `raster_*`). They remain separate because their behavior is not identical.
 - `pluto/`, `bev_mask/`, `bev_rgb/`, `instructdriver/`, `diffusion/`: one
   evaluation agent and its planner-specific feature/tool code.
 - `scripts/build_bench2drive_team_code.py`: assembles the selected adapter into
@@ -36,6 +37,12 @@ Required environment variables:
 The imported agents omit frame dumps, metric JSON dumps, and plotting helpers.
 The route planner's in-memory `save()` / `load()` operations are retained:
 those snapshot a route index for forecasting and are part of planner behavior.
+
+The two route variants were identified by comparing every `planner.py` under
+the local evaluated `team_code*` directories. After normalizing line endings,
+there are exactly two implementations. The raster implementation is bundled
+in seven directories and the vector implementation in five; two of the seven
+raster copies (InstructDriver variants) are imported but never instantiated.
 
 ## Maintainer import
 

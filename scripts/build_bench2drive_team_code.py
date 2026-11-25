@@ -12,11 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "evaluation" / "bench2drive"
 
 PLANNERS = {
-    "pluto": {"common": "vector", "files": ("feature.py", "tool.py")},
-    "bev_mask": {"common": "raster", "files": ("tool.py",)},
-    "bev_rgb": {"common": "raster", "files": ("tool.py",)},
-    "instructdriver": {"common": "vector", "pid": "instructdriver", "files": ("tool.py", "instruction.txt")},
-    "diffusion": {"common": "vector", "pid": "diffusion", "files": ("tool.py",)},
+    "pluto": {"route": "vector", "files": ("feature.py", "tool.py")},
+    "bev_mask": {"route": "raster", "files": ("tool.py",)},
+    "bev_rgb": {"route": "raster", "files": ("tool.py",)},
+    "instructdriver": {"route": "raster", "files": ("tool.py", "instruction.txt")},
+    "diffusion": {"route": "vector", "files": ("tool.py",)},
 }
 
 
@@ -38,10 +38,10 @@ def main() -> None:
     common = SOURCE / "common"
     copy(planner / "agent.py", args.destination / "agent.py")
     copy(common / "config.py", args.destination / "config.py")
-    for name in ("planner.py", "privileged_route_planner.py"):
-        copy(common / str(spec["common"]) / name, args.destination / name)
-    pid_variant = str(spec.get("pid", spec["common"]))
-    copy(common / pid_variant / "pid_controller.py", args.destination / "pid_controller.py")
+    route_variant = str(spec["route"])
+    copy(common / f"{route_variant}_route_planner.py", args.destination / "planner.py")
+    copy(common / f"{route_variant}_privileged_route_planner.py", args.destination / "privileged_route_planner.py")
+    copy(common / "pid_controller.py", args.destination / "pid_controller.py")
     for name in spec["files"]:
         copy(planner / name, args.destination / name)
 
