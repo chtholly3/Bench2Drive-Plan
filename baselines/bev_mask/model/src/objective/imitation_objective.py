@@ -48,7 +48,7 @@ class ImitationObjective(AbstractObjective):
             # 这里的 .data 对应你自定义类里的属性
             availability_mask = mask_wrapper.data 
         else:
-            availability_mask = torch.ones_like(...)
+            availability_mask = torch.ones_like(targets_trajectory.heading)
         # ---------------------
 
         # loss_weights = extract_scenario_type_weight(
