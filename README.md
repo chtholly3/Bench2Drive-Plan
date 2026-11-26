@@ -177,17 +177,6 @@ in [`evaluation/bench2drive`](evaluation/bench2drive).
 | BEV-RGB | [agent.py](evaluation/bench2drive/bev_rgb/agent.py) | [YAML](evaluation/bench2drive/configs/bev_rgb.yaml) |
 | BEV-Mask | [agent.py](evaluation/bench2drive/bev_mask/agent.py) | [YAML](evaluation/bench2drive/configs/bev_mask.yaml) |
 
-Assemble an agent and its shared utilities into a `team_code` directory:
-
-```bash
-python scripts/build_bench2drive_team_code.py pluto /tmp/team_code_pluto
-```
-
-Use the generated `agent.py` as `TEAM_AGENT` and add the matching
-`baselines/<planner>/model` directory to `PYTHONPATH`. Set `TEAM_CONFIG` to
-`CONFIG+CHECKPOINT` with absolute paths; InstructDriver instead uses the
-environment template above. Model weights and map caches are supplied separately.
-
 ## Acknowledgements
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party code attribution.
