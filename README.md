@@ -138,12 +138,9 @@ Each cache contains model inputs, targets and sample metadata. The manifests lis
 the cache files for each split. Use `--frame` to process a single frame per route,
 or `--stride` to subsample.
 
-Regenerate older BEV caches in a fresh output directory to use the compact format.
-
 ### 4. Train
 
-Then you can feed the cached data into your method's existing training pipeline
-(with minor changes, such as switching the data source to our preprocessed caches).
+Then you can feed the cached data into your method's existing training pipeline.
 
 The five included baselines have their model code, configurations and training
 entry points under `baselines/`:
