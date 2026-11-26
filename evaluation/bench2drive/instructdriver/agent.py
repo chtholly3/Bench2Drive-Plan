@@ -105,7 +105,8 @@ class InsAgent(autonomous_agent.AutonomousAgent):
         self._world = self._vehicle.get_world()
         distance_to_road = self.org_dense_route_world_coord[0][0].location.distance(self._vehicle.get_location())
         starts_with_parking_exit = distance_to_road > 2
-        self._dead_traj_count = 0
+        # Anti-deadlock rescue is disabled: always use the planner trajectory.
+        # self._dead_traj_count = 0
         self._waypoint_planner = PrivilegedRoutePlanner(self.config)
         self._waypoint_planner.setup_route(self.org_dense_route_world_coord, self._world, self.world_map, starts_with_parking_exit, self._vehicle.get_location())
         self._waypoint_planner.save()
@@ -414,26 +415,29 @@ class InsAgent(autonomous_agent.AutonomousAgent):
             current_local_traj = np.matmul(global_traj - center_xy, rotate_mat)
             current_local_traj[:, 1] = -current_local_traj[:, 1]
             out = current_local_traj
-        max_traj_dist = np.max(np.linalg.norm(out, axis=1))
-        ego_speed_val = tick_data['speed'].item()
-        if max_traj_dist < 0.5 and ego_speed_val < 0.1 and (traffic_name != 'RED'):
-            self._dead_traj_count += 1
-        else:
-            self._dead_traj_count = 0
-        if self._dead_traj_count >= 2:
-            cl_arr = np.array(current_lane_centerline)
-            if len(cl_arr) >= 2:
-                forward_dir = cl_arr[-1, :2] - cl_arr[0, :2]
-                if np.linalg.norm(forward_dir) < 0.1:
-                    forward_dir = np.array([1.0, 0.0])
-            else:
-                forward_dir = np.array([1.0, 0.0])
-            forward_dir = forward_dir / (np.linalg.norm(forward_dir) + 1e-08)
-            num_pts = out.shape[0]
-            distances = np.linspace(0.5, num_pts * 3.5, num_pts)
-            rescue_traj = distances[:, None] * forward_dir[None, :]
-            rescue_traj[:, 1] = -rescue_traj[:, 1]
-            out = rescue_traj
+        # Anti-deadlock rescue is intentionally disabled. The former logic
+        # replaced repeated stationary predictions with a synthetic trajectory
+        # along the lane centerline.
+        # max_traj_dist = np.max(np.linalg.norm(out, axis=1))
+        # ego_speed_val = tick_data['speed'].item()
+        # if max_traj_dist < 0.5 and ego_speed_val < 0.1 and traffic_name != 'RED':
+        #     self._dead_traj_count += 1
+        # else:
+        #     self._dead_traj_count = 0
+        # if self._dead_traj_count >= 2:
+        #     cl_arr = np.array(current_lane_centerline)
+        #     if len(cl_arr) >= 2:
+        #         forward_dir = cl_arr[-1, :2] - cl_arr[0, :2]
+        #         if np.linalg.norm(forward_dir) < 0.1:
+        #             forward_dir = np.array([1.0, 0.0])
+        #     else:
+        #         forward_dir = np.array([1.0, 0.0])
+        #     forward_dir = forward_dir / (np.linalg.norm(forward_dir) + 1e-08)
+        #     num_pts = out.shape[0]
+        #     distances = np.linspace(0.5, num_pts * 3.5, num_pts)
+        #     rescue_traj = distances[:, None] * forward_dir[None, :]
+        #     rescue_traj[:, 1] = -rescue_traj[:, 1]
+        #     out = rescue_traj
         steer_traj, throttle_traj, brake_traj, metadata_traj = self.pidcontroller.control_pid(out, tick_data['speed'])
         if brake_traj < 0.05:
             brake_traj = 0.0
