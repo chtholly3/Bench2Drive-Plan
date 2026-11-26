@@ -1,0 +1,11 @@
+# Official source: version 1.2.2 is not published on PyPI.
+nuplan-devkit @ git+https://github.com/motional/nuplan-devkit.git@e9241677997dd86bfc0bcd44817ab04fe631405b
+# Dependencies reached by the baseline training imports (nuPlan setup omits them).
+numpy==1.26.4
+scipy==1.13.1
+shapely==2.0.7
+pandas==2.3.3
+geopandas==1.0.1
+pyquaternion==0.9.9
+pytest==8.4.2
+matplotlib==3.9.4

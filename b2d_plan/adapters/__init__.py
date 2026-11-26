@@ -30,6 +30,8 @@ class _RasterResource:
         self.adapter=adapter_class(self.resource,stationary_policy=context.options.get('stationary_policy','full_log'))
     def __call__(self, record):
         return self.adapter(record)
+    def save_sample(self, sample, path):
+        return self.adapter.save_sample(sample, path)
     def close(self):
         self.resource.close()
 

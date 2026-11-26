@@ -1,10 +1,2 @@
-# Install a CUDA-compatible PyTorch/torchvision pair first.
-pytorch-lightning==2.0.1
-torchmetrics==0.10.2
-timm==1.0.27
-hydra-core==1.2.0
-nuplan-devkit==1.2.2
-tensorboard
-wandb==0.14.2
-numba
-rich
+# Python 3.9; install Torch first as described in docs/installation.md.
+-r ../requirements-lightning.txt

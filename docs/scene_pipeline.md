@@ -259,7 +259,11 @@ The registered adapter receives a `SceneRecord` and returns:
 The dictionary contents are model-specific. Put observations in `inputs` and
 future supervision in `targets`. For inference, return an empty `targets`
 dictionary and do not read future observations. The preprocessing command
-adds the route name, frame index and cache-format version before saving PKL.
+adds the route name, frame index and cache-format version before saving. By
+default, samples are saved as PKL. An adapter may implement
+`save_sample(sample, path)` and return the actual saved path to select its own
+storage format. The BEV adapters use this hook to save compressed uint8 NPZ
+rasters and targets; training restores the original float32 model inputs.
 
 For fields outside this reference, `record.raw_annotation()` returns the
 current original annotation through the pipeline's cached reader. The five

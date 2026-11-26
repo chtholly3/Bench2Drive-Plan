@@ -1,0 +1,11 @@
+-r requirements-nuplan.txt
+setuptools==80.10.2
+pytorch-lightning==2.0.1
+torchmetrics==0.10.2
+timm==1.0.27
+hydra-core==1.2.0
+tensorboard==2.20.0
+wandb==0.14.2
+sentry-sdk==1.45.1
+numba==0.60.0
+rich==15.0.0

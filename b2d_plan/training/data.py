@@ -33,7 +33,12 @@ class CachedSamples(Dataset):
         self.files=read_manifest(manifest);self.expected_format=expected_format
     def __len__(self):return len(self.files)
     def __getitem__(self,index):
-        with self.files[index].open('rb') as f:sample=pickle.load(f)
+        path=self.files[index]
+        if path.suffix=='.npz':
+            from b2d_plan.adapters.raster.cache import load_sample
+            sample=load_sample(path)
+        else:
+            with path.open('rb') as f:sample=pickle.load(f)
         if self.expected_format and sample['format']!=self.expected_format:
             raise ValueError(f'{self.files[index]}: expected {self.expected_format}, got {sample["format"]}')
         if not sample['targets']:raise ValueError('Training requires preprocessing with --include-targets.')

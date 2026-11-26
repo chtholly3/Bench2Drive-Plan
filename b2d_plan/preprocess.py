@@ -58,7 +58,11 @@ def main():
                 for name,adapter in adapters.items():
                     sample=adapter(record);sample.update(schema_version=2,scene=route.name,frame_index=index)
                     dest=a.output/name/route.name/f'{index:05d}.pkl';dest.parent.mkdir(parents=True,exist_ok=True)
-                    with dest.open('wb') as f:pickle.dump(sample,f,protocol=4)
+                    save=getattr(adapter,'save_sample',None)
+                    if save:
+                        dest=Path(save(sample,dest))
+                    else:
+                        with dest.open('wb') as f:pickle.dump(sample,f,protocol=4)
                     relative=str(dest.relative_to(a.output/name))
                     allfiles[name]['val' if route.name in val else 'train'].append(relative)
         finally:

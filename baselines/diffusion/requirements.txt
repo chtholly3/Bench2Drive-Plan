@@ -1,7 +1,10 @@
 # Install a CUDA-compatible PyTorch/torchvision pair first.
+-r ../requirements-nuplan.txt
+setuptools==80.10.2
+sentry-sdk==1.45.1
 timm==1.0.10
 tensorboard==2.11.2
 wandb==0.17.4
-mmengine
-tqdm
-omegaconf
+mmengine==0.10.7
+tqdm==4.70.1
+omegaconf==2.3.1

@@ -134,9 +134,13 @@ cache/planners/pluto/
   HardBreakRoute_Town01_Route32_Weather6/00025.pkl
 ```
 
-Each PKL contains model inputs, targets and sample metadata. The manifests list
+Each cache contains model inputs, targets and sample metadata. BEV adapters save
+compressed uint8 NPZ files and convert pixels to float32 when loading for training;
+the other adapters save PKL files. The manifests list
 the cache files for each split. Use `--frame` to process a single frame per route,
 or `--stride` to subsample.
+
+Regenerate older BEV caches in a fresh output directory to use the compact format.
 
 ### 4. Train
 
@@ -145,6 +149,9 @@ Then you can feed the cached data into your method's existing training pipeline
 
 The five included baselines have their model code, configurations and training
 entry points under `baselines/`:
+
+Follow the [installation guide](docs/installation.md) to set up the environment
+for the selected baseline and run training.
 
 | Baseline | Training entry | Configuration |
 |---|---|---|

@@ -137,7 +137,12 @@ class RasterAdapter:
             # Native RGB dataset consumes HWC RGB float32 in [0,1].
             inputs={'raster':image.astype(np.float32)/255.0}
         return {'inputs':inputs,'targets':local_targets(record) if record.include_targets else {},
-                'format':'bev_'+self.mode,'rendered':image}
+                'format':'bev_'+self.mode}
+
+    @staticmethod
+    def save_sample(sample, path):
+        from .cache import save_sample
+        return save_sample(sample, path)
 
 
 class BEVMaskAdapter(RasterAdapter):

@@ -1,0 +1,10 @@
+# Python 3.11; install Torch and the bundled LlamaFactory together with this file
+# as described in docs/installation.md.
+numpy==1.26.4
+pyarrow==19.0.1
+transformers==4.57.1
+datasets==4.0.0
+accelerate==1.11.0
+peft==0.18.1
+trl==0.24.0
+torchdata==0.11.0

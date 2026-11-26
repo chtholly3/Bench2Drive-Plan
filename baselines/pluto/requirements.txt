@@ -1,11 +1,4 @@
-# Install a CUDA-compatible PyTorch/torchvision pair first.
-pytorch-lightning==2.0.1
-torchmetrics==0.10.2
-timm==1.0.27
-hydra-core==1.2.0
-nuplan-devkit==1.2.2
-tensorboard
-wandb==0.14.2
-numba
-rich
-natten==0.14.6
+# Python 3.9; install Torch first as described in docs/installation.md.
+-r ../requirements-lightning.txt
+# Official Linux/Python 3.9 wheel matched to Torch 2.0.x and CUDA 11.8.
+natten @ https://github.com/SHI-Labs/NATTEN/releases/download/v0.14.6/natten-0.14.6%2Btorch200cu118-cp39-cp39-linux_x86_64.whl#sha256=f12b90c03d9c8635b0491922de3b6452e4e33cc0cb041521f3ea04a0acca0ac4
