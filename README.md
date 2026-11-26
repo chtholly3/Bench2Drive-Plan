@@ -163,21 +163,14 @@ for the selected baseline and run training.
 
 Run an entry point with `--help` to see its training arguments.
 
-### 5. Evaluate
+### 5. Reference evaluation agents
 
 Closed-loop evaluation follows the [official Bench2Drive protocol](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#benchmark).
-Compact adapters for all five planners are under
-[`evaluation/bench2drive`](evaluation/bench2drive). They share the common route
-and control components and can be assembled into a standalone Bench2Drive
-`team_code` directory without copying the full benchmark:
-
-```bash
-python scripts/build_bench2drive_team_code.py pluto /tmp/team_code_pluto
-```
-
-See the [evaluation guide](evaluation/bench2drive/README.md) for runtime paths
-and the [compatibility audit](docs/evaluation_model_compatibility.md) for known
-differences between local evaluation checkpoints/configs and the training code.
+We provide reference agents and configuration templates for all five baselines
+in [`evaluation/bench2drive`](evaluation/bench2drive). These adapt planner inputs,
+predictions and vehicle controls to Bench2Drive, rather than providing a separate
+evaluation framework. Simulator setup, scenario execution and scoring use
+Bench2Drive and its CARLA environment.
 
 ## Acknowledgements
 
