@@ -147,15 +147,6 @@ are integers. Missing history entries have zero numeric values, `None` box
 vertices and a false `valid_mask`. Acceleration is zero where an adjacent
 valid velocity pair is unavailable, including the first history entry.
 
-```python
-actors = record.actors
-j = actors["ego_index"]
-ego_position = actors["position"][j, -1]       # current world position
-current_category = actors["category"][j]
-actor_history = actors["position"][j]          # all H observations
-current_box = actors["vertices"][j][-1]
-```
-
 Semantic categories for dynamic actors are `ego_vehicle`, `vehicle`,
 `pedestrian`, `two_wheeler`, `emergency_vehicle` and `open_door_vehicle`.
 For example, an actor with annotation class `walker` has category
@@ -174,7 +165,7 @@ For example, an actor with annotation class `walker` has category
 | `position`, `center` | NumPy `[3]` | World location and annotated box centre. |
 | `yaw` | float | World yaw in radians. |
 | `rotation_degrees` | NumPy `[3]` | Annotation rotation `[pitch, roll, yaw]` in degrees. |
-| `speed`, `velocity` | scalar, NumPy `[3]` | Annotated speed and derived world velocity, in m/s. |
+| `speed`, `velocity` | scalar, NumPy `[3]` | Speed and world velocity in m/s; zero for stationary props whose annotations omit speed. |
 | `size` | NumPy `[3]` | Full box dimensions `[length, width, height]`. |
 | `vertices` | NumPy `[V, 3]` | World box vertices, normally eight. |
 | `distance` | scalar | Distance from ego, in metres. |
@@ -194,7 +185,8 @@ associated command IDs:
 
 ### Map
 
-`record.maps` references the shared town `MapStore`. Lane IDs are
+`record.maps` references the shared `MapStore` instance holding the processed
+map for the whole town. Each frame accesses the same map object. Lane IDs are
 `(road_id, lane_id)` tuples; crosswalk IDs are
 `(road_id, "Trigger_Volumes", section_id)` tuples.
 
@@ -245,7 +237,10 @@ objects:
 ### Traffic signs
 
 `record.traffic_controls["traffic_signs"]` is a list of `TrafficControl`
-objects. The geometric fields have the same formats as the light records:
+objects for stop signs (`traffic.stop`), yield signs (`traffic.yield`) and
+speed-limit signs (`traffic.speed_limit.*`). Cones, debris and warning boards
+with `static.prop.*` type IDs belong to `record.static_objects`.
+The geometric fields have the same formats as the light records:
 
 | Field | Meaning |
 |---|---|
@@ -257,7 +252,8 @@ objects. The geometric fields have the same formats as the light records:
 ### Lane rules
 
 `record.lane_rules[lane_id]` contains the current light association and speed
-limit for each nearby lane. The same dictionary is available as
+limit for each lane in `record.map_elements["lane_ids"]`, using the same
+`radius` query. The same dictionary is available as
 `record.traffic_controls["lane_rules"]`.
 
 ```python
