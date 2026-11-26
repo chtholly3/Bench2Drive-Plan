@@ -7,9 +7,16 @@ simulation environment, controller, and metrics as sensor-based end-to-end
 methods. We provide five planner baselines, and you can integrate additional
 privileged planners by following the guide below.
 
-![Overview of Bench2Drive-Plan](assets/overview.png)
+<p align="center">
+  <a href="#benchmark-results">Results</a> &nbsp;·&nbsp;
+  <a href="#1-download-data">Data</a> &nbsp;·&nbsp;
+  <a href="#2-add-an-adapter">Adapter</a> &nbsp;·&nbsp;
+  <a href="#3-preprocess-data">Preprocessing</a> &nbsp;·&nbsp;
+  <a href="#4-train">Training</a> &nbsp;·&nbsp;
+  <a href="#5-evaluate">Evaluation</a>
+</p>
 
-[Benchmark results](#benchmark-results) · [Integrate-a-planner guide](#integrate-a-planner)
+![Overview of Bench2Drive-Plan](assets/overview.png)
 
 ## Benchmark results
 
@@ -62,6 +69,9 @@ usage, data formats, and field descriptions. A planner-specific adapter is then
 needed to select and organize this information into the inputs and training
 targets required by the planner.
 
+<details>
+<summary><strong>Adapter implementation example</strong></summary>
+
 Create the adapter directory:
 
 ```text
@@ -98,6 +108,8 @@ find the new adapter:
 from . import my_planner
 ```
 
+</details>
+
 The [included adapters](b2d_plan/adapters) provide examples of our baseline adapters.
 
 ### 3. Preprocess data
@@ -113,6 +125,9 @@ python -m b2d_plan.preprocess \
   --split splits/bench2drive_base_train_val_split.json --output cache/planners
 ```
 
+<details>
+<summary><strong>Preprocessing options</strong></summary>
+
 - `--planners`: select one or more adapters, separated by commas. The included
   names now are `pluto,diffusion,instructdriver,bev_mask,bev_rgb`.
 - `--map-cache-dir`: save processed town maps here and reuse them on later runs.
@@ -123,6 +138,10 @@ python -m b2d_plan.preprocess \
   to hold out 50 validation routes from the v0.0.3 Base set; the remaining routes
   are used for training.
   Without this option, all routes are used for training.
+
+Use `--frame` to process a single frame per route, or `--stride` to subsample.
+
+</details>
 
 The script calls the adapter for each frame, saves its outputs, and lists the
 training and validation samples:
@@ -135,40 +154,39 @@ cache/planners/pluto/
 ```
 
 Each cache contains model inputs, targets and sample metadata. The manifests list
-the cache files for each split. Use `--frame` to process a single frame per route,
-or `--stride` to subsample.
+the cache files for each split.
 
 ### 4. Train
 
 Then you can feed the cached data into your method's existing training pipeline.
 
-The five included baselines have their model code, configurations and training
-entry points under `baselines/`:
-
 Follow the [installation guide](docs/installation.md) to set up the environment
 for the selected baseline and run training.
 
-| Baseline | Training entry | Configuration |
+The five included baselines have their model code, configurations and training
+entry points under `baselines/`:
+
+| Baseline | Training | Config |
 |---|---|---|
-| PLUTO | [train.py](baselines/pluto/train.py) | [pluto_training.json](baselines/pluto/pluto_training.json) |
-| Diffusion Planner | [train.py](baselines/diffusion/train.py) | [diffusion_training_args.json](baselines/diffusion/diffusion_training_args.json) |
-| InstructDriver | [train.py](baselines/instructdriver/train.py) | [instructdriver_sft.yaml](baselines/instructdriver/instructdriver_sft.yaml) |
-| BEV-RGB | [train.py](baselines/bev_rgb/train.py) | arguments shown by `--help` |
-| BEV-Mask | [train.py](baselines/bev_mask/train.py) | arguments shown by `--help` |
+| PLUTO | [train.py](baselines/pluto/train.py) | [JSON](baselines/pluto/pluto_training.json) |
+| Diffusion Planner | [train.py](baselines/diffusion/train.py) | [JSON](baselines/diffusion/diffusion_training_args.json) |
+| InstructDriver | [train.py](baselines/instructdriver/train.py) | [YAML](baselines/instructdriver/instructdriver_sft.yaml) |
+| BEV-RGB | [train.py](baselines/bev_rgb/train.py) | `--help` |
+| BEV-Mask | [train.py](baselines/bev_mask/train.py) | `--help` |
 
 Run an entry point with `--help` to see its training arguments.
 
-### 5. Evaluation
+### 5. Evaluate
 
 Closed-loop evaluation follows the [official Bench2Drive protocol](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#benchmark).
 We provide agents and configuration templates for all five baselines
 in [`evaluation/bench2drive`](evaluation/bench2drive).
 
-| Baseline | Agent | Configuration |
+| Baseline | Agent | Config |
 | --- | --- | --- |
 | PLUTO | [agent.py](evaluation/bench2drive/pluto/agent.py) | [YAML](evaluation/bench2drive/configs/pluto.yaml) |
 | Diffusion Planner | [agent.py](evaluation/bench2drive/diffusion/agent.py) | [JSON](evaluation/bench2drive/configs/diffusion.json) |
-| InstructDriver | [agent.py](evaluation/bench2drive/instructdriver/agent.py) | [Environment template](evaluation/bench2drive/configs/instructdriver.env.example) |
+| InstructDriver | [agent.py](evaluation/bench2drive/instructdriver/agent.py) | [ENV](evaluation/bench2drive/configs/instructdriver.env.example) |
 | BEV-RGB | [agent.py](evaluation/bench2drive/bev_rgb/agent.py) | [YAML](evaluation/bench2drive/configs/bev_rgb.yaml) |
 | BEV-Mask | [agent.py](evaluation/bench2drive/bev_mask/agent.py) | [YAML](evaluation/bench2drive/configs/bev_mask.yaml) |
 
