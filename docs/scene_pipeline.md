@@ -238,8 +238,7 @@ objects:
 
 `record.traffic_controls["traffic_signs"]` is a list of `TrafficControl`
 objects for stop signs (`traffic.stop`), yield signs (`traffic.yield`) and
-speed-limit signs (`traffic.speed_limit.*`). Cones, debris and warning boards
-with `static.prop.*` type IDs belong to `record.static_objects`.
+speed-limit signs (`traffic.speed_limit.*`).
 The geometric fields have the same formats as the light records:
 
 | Field | Meaning |
