@@ -163,14 +163,30 @@ for the selected baseline and run training.
 
 Run an entry point with `--help` to see its training arguments.
 
-### 5. Reference evaluation agents
+### 5. Evaluation
 
 Closed-loop evaluation follows the [official Bench2Drive protocol](https://github.com/Thinklab-SJTU/Bench2Drive/tree/0.0.3#benchmark).
-We provide reference agents and configuration templates for all five baselines
-in [`evaluation/bench2drive`](evaluation/bench2drive). These adapt planner inputs,
-predictions and vehicle controls to Bench2Drive, rather than providing a separate
-evaluation framework. Simulator setup, scenario execution and scoring use
-Bench2Drive and its CARLA environment.
+We provide agents and configuration templates for all five baselines
+in [`evaluation/bench2drive`](evaluation/bench2drive).
+
+| Baseline | Agent | Configuration |
+| --- | --- | --- |
+| PLUTO | [agent.py](evaluation/bench2drive/pluto/agent.py) | [YAML](evaluation/bench2drive/configs/pluto.yaml) |
+| Diffusion Planner | [agent.py](evaluation/bench2drive/diffusion/agent.py) | [JSON](evaluation/bench2drive/configs/diffusion.json) |
+| InstructDriver | [agent.py](evaluation/bench2drive/instructdriver/agent.py) | [Environment template](evaluation/bench2drive/configs/instructdriver.env.example) |
+| BEV-RGB | [agent.py](evaluation/bench2drive/bev_rgb/agent.py) | [YAML](evaluation/bench2drive/configs/bev_rgb.yaml) |
+| BEV-Mask | [agent.py](evaluation/bench2drive/bev_mask/agent.py) | [YAML](evaluation/bench2drive/configs/bev_mask.yaml) |
+
+Assemble an agent and its shared utilities into a `team_code` directory:
+
+```bash
+python scripts/build_bench2drive_team_code.py pluto /tmp/team_code_pluto
+```
+
+Use the generated `agent.py` as `TEAM_AGENT` and add the matching
+`baselines/<planner>/model` directory to `PYTHONPATH`. Set `TEAM_CONFIG` to
+`CONFIG+CHECKPOINT` with absolute paths; InstructDriver instead uses the
+environment template above. Model weights and map caches are supplied separately.
 
 ## Acknowledgements
 
