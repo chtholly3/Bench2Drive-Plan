@@ -415,9 +415,6 @@ class InsAgent(autonomous_agent.AutonomousAgent):
             current_local_traj = np.matmul(global_traj - center_xy, rotate_mat)
             current_local_traj[:, 1] = -current_local_traj[:, 1]
             out = current_local_traj
-        # Anti-deadlock rescue is intentionally disabled. The former logic
-        # replaced repeated stationary predictions with a synthetic trajectory
-        # along the lane centerline.
         # max_traj_dist = np.max(np.linalg.norm(out, axis=1))
         # ego_speed_val = tick_data['speed'].item()
         # if max_traj_dist < 0.5 and ego_speed_val < 0.1 and traffic_name != 'RED':
