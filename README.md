@@ -180,4 +180,4 @@ in [`evaluation/bench2drive`](evaluation/bench2drive).
 ## License
 
 Our original code and assets are licensed under
-[CC BY-NC-ND 4.0](LICENSE). Third-party code retains its respective licenses.
+[CC BY-NC-ND 4.0](LICENSE).
