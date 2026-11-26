@@ -45,24 +45,6 @@ These settings are arguments to `ScenePipeline.from_directory()` and
 `[R, 2]`, or `[R, 3]` when yaw is included. During offline preprocessing,
 omitting it uses the recorded ego trajectory to identify the route's lanes.
 
-### Use observations held in memory
-
-For an online agent, supply its observed annotation dictionaries and planned
-route:
-
-```python
-scene = ScenePipeline(
-    observed_frames, maps,
-    scenario_name="route_name",
-    route_world=planned_route_world,
-)
-record = scene.frame(len(observed_frames) - 1, include_targets=False)
-```
-
-`observed_frames` is a chronological list of annotation dictionaries through
-the current frame. `planned_route_world` uses the world-coordinate route
-format described above.
-
 ## Coordinates and units
 
 Scene positions, bounding-box vertices, map geometry and navigation targets
