@@ -134,9 +134,7 @@ cache/planners/pluto/
   HardBreakRoute_Town01_Route32_Weather6/00025.pkl
 ```
 
-Each cache contains model inputs, targets and sample metadata. BEV adapters save
-compressed uint8 NPZ files and convert pixels to float32 when loading for training;
-the other adapters save PKL files. The manifests list
+Each cache contains model inputs, targets and sample metadata. The manifests list
 the cache files for each split. Use `--frame` to process a single frame per route,
 or `--stride` to subsample.
 
