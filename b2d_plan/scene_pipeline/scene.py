@@ -73,7 +73,7 @@ class TrafficControl:
 
 
 @dataclass
-class SceneFrame:
+class _SceneFrame:
     index: int
     ego: ActorState
     actors: list
@@ -86,88 +86,54 @@ class SceneFrame:
 
 
 @dataclass
-class ActorSequence:
-    """Current IDs associated over the requested timestamps, without top-K."""
-    ids: list
-    position: np.ndarray
-    heading: np.ndarray
-    velocity: np.ndarray
-    speed: np.ndarray
-    size: np.ndarray
-    valid_mask: np.ndarray
-    observations: list
-    current: list
-    frame_indices: np.ndarray
-    frame_interval: float = 0.1
-
-    @property
-    def acceleration(self):
-        """Backward velocity difference; invalid adjacent pairs remain zero."""
-        out=np.zeros_like(self.velocity)
-        dt=np.diff(self.frame_indices)*self.frame_interval
-        valid=self.valid_mask[:,1:] & self.valid_mask[:,:-1] & (dt[None,:]>0)
-        diff=(self.velocity[:,1:]-self.velocity[:,:-1])/np.maximum(dt[None,:,None],1e-9)
-        out[:,1:]=np.where(valid[:,:,None],diff,0.0)
-        return out
-
-    def as_dict(self):
-        return {'ids':self.ids,'category':[a.semantic_category for a in self.current],
-                'actor_class':[a.actor_class for a in self.current],
-                'type_id':[a.type_id for a in self.current], 'position':self.position,
-                'heading':self.heading,'velocity':self.velocity,'speed':self.speed,
-                'acceleration':self.acceleration,'size':self.size,'valid_mask':self.valid_mask,'frame_indices':self.frame_indices,
-                'coordinate_frame':'carla_world_lh','heading_unit':'radians'}
-
-
-@dataclass
 class SceneRecord:
     scene: 'ScenePipeline'
     index: int
-    frame_data: SceneFrame
-    history: ActorSequence
+    actors: dict
+    ego_state: dict
+    static_objects: list
+    navigation: dict
+    traffic_controls: dict
     map_elements: dict
     route_lane_ids: list
     lane_rules: dict
     include_targets: bool = False
-    _future: Optional[ActorSequence] = field(default=None,repr=False)
+    _future: Optional[dict] = field(default=None, repr=False)
 
     @property
-    def maps(self):return self.scene.maps
+    def maps(self):
+        return self.scene.maps
+
     @property
     def ego_pose(self):
-        a=self.frame_data.ego
-        return np.array([a.position[0],a.position[1],a.yaw])
-    @property
-    def ego_state(self):return self.frame_data.ego_state
-    @property
-    def actors(self):return self.history.as_dict()
-    @property
-    def static_objects(self):return self.frame_data.static_objects
-    @property
-    def navigation(self):return self.frame_data.navigation
-    @property
-    def traffic_controls(self):
-        return {'traffic_lights':self.frame_data.traffic_lights,
-                'traffic_signs':self.frame_data.traffic_signs,'lane_rules':self.lane_rules}
+        j = self.actors['ego_index']
+        return np.array([*self.actors['position'][j, -1, :2],
+                         self.actors['heading'][j, -1]])
 
     def raw_annotation(self):
         """Explicit escape hatch for an unusual planner; baseline adapters do not use it."""
         return self.scene.annotation(self.index)
 
-    def actor_future(self,steps=80):
-        if not self.include_targets:raise ValueError('Future labels require include_targets=True.')
-        if self._future is None or self._future.position.shape[1]!=steps:
-            self._future=self.scene.actor_sequence(self.frame_data.actors,
-                           np.arange(self.index+1,self.index+1+steps))
+    def actor_future(self, steps=80):
+        if not self.include_targets:
+            raise ValueError('Future labels require include_targets=True.')
+        if self._future is None or self._future['position'].shape[1] != steps:
+            current = self.scene.observation(self.index).actors
+            self._future = self.scene._actor_sequence(
+                current, np.arange(self.index + 1, self.index + 1 + steps))
         return self._future
 
-    def targets(self,steps=80):
+    def targets(self, steps=80):
         """Canonical world-LH ego labels; adapters perform model-specific transforms."""
-        future=self.actor_future(steps);j=future.ids.index(self.frame_data.ego.id)
-        values=np.concatenate([future.position[j,:,:2],future.heading[j,:,None]],axis=-1).copy()
-        valid=future.valid_mask[j].copy()
-        if valid.any():values[np.flatnonzero(valid)[-1]+1:]=values[np.flatnonzero(valid)[-1]]
-        return {'trajectory':values,'valid_mask':valid,'coordinate_frame':'carla_world_lh'}
+        future = self.actor_future(steps)
+        j = future['ego_index']
+        values = np.concatenate([future['position'][j, :, :2],
+                                 future['heading'][j, :, None]], axis=-1).copy()
+        valid = future['valid_mask'][j].copy()
+        if valid.any():
+            values[np.flatnonzero(valid)[-1] + 1:] = values[np.flatnonzero(valid)[-1]]
+        return {'trajectory': values, 'valid_mask': valid,
+                'coordinate_frame': 'carla_world_lh'}
 
 
 class ScenePipeline:
@@ -241,27 +207,56 @@ class ScenePipeline:
         state={'speed':float(anno.get('speed',ego.speed)),'acceleration':_vec(anno.get('acceleration')),
                'steer':float(anno.get('steer',0.0)),'angular_velocity':_vec(anno.get('angular_velocity')),
                'theta':float(anno.get('theta',0.0))}
-        return SceneFrame(index,ego,actors,static,lights,signs,state,nav,{a.id:a for a in actors})
+        return _SceneFrame(index,ego,actors,static,lights,signs,state,nav,{a.id:a for a in actors})
 
-    def actor_sequence(self,current,indices):
-        n,h=len(current),len(indices);position=np.zeros((n,h,3));heading=np.zeros((n,h))
-        velocity=np.zeros((n,h,3));speed=np.zeros((n,h));size=np.zeros((n,h,3));valid=np.zeros((n,h),bool)
-        observations=[[None]*h for _ in range(n)];ids=[a.id for a in current]
-        for t,index in enumerate(indices):
-            if not 0<=index<len(self):continue
-            frame=self.observation(int(index))
-            for j,ident in enumerate(ids):
-                a=frame.by_id.get(ident)
-                if a is None:continue
-                position[j,t]=a.position;heading[j,t]=a.yaw;velocity[j,t]=a.velocity
-                speed[j,t]=a.speed;size[j,t]=a.size;valid[j,t]=True;observations[j][t]=a
-        return ActorSequence(ids,position,heading,velocity,speed,size,valid,observations,list(current),np.asarray(indices),self.frame_interval)
+    def _actor_sequence(self, current, indices):
+        """Associate the current IDs over time and return one actor dictionary."""
+        n, h = len(current), len(indices)
+        result = {
+            'ids': [a.id for a in current],
+            'category': [a.semantic_category for a in current],
+            'actor_class': [a.actor_class for a in current],
+            'type_id': [a.type_id for a in current],
+            'ego_index': next(j for j, a in enumerate(current)
+                              if a.actor_class == 'ego_vehicle'),
+            'frame_indices': np.asarray(indices),
+            'coordinate_frame': 'carla_world_lh',
+            'heading_unit': 'radians',
+        }
+        for key in ['position', 'center', 'rotation_degrees', 'velocity', 'size']:
+            result[key] = np.zeros((n, h, 3))
+        for key in ['heading', 'speed', 'distance']:
+            result[key] = np.zeros((n, h))
+        for key in ['valid_mask', 'is_static']:
+            result[key] = np.zeros((n, h), bool)
+        result['vertices'] = [[None] * h for _ in range(n)]
+        for t, index in enumerate(indices):
+            if not 0 <= index < len(self):
+                continue
+            frame = self.observation(int(index))
+            for j, ident in enumerate(result['ids']):
+                a = frame.by_id.get(ident)
+                if a is None:
+                    continue
+                for key in ['position', 'center', 'rotation_degrees', 'velocity',
+                            'size', 'speed', 'distance', 'is_static']:
+                    result[key][j, t] = getattr(a, key)
+                result['heading'][j, t] = a.yaw
+                result['valid_mask'][j, t] = True
+                result['vertices'][j][t] = a.vertices
+        # Derived acceleration is computed once; invalid adjacent pairs stay zero.
+        result['acceleration'] = np.zeros_like(result['velocity'])
+        dt = np.diff(result['frame_indices']) * self.frame_interval
+        valid = result['valid_mask'][:, 1:] & result['valid_mask'][:, :-1] & (dt[None, :] > 0)
+        diff = (result['velocity'][:, 1:] - result['velocity'][:, :-1]) / np.maximum(dt[None, :, None], 1e-9)
+        result['acceleration'][:, 1:] = np.where(valid[:, :, None], diff, 0.0)
+        return result
 
     def frame(self,index,*,include_targets=False):
         if not include_targets and self.route_is_demonstration:
             raise ValueError('Inference requires an explicit planned route_world in CARLA coordinates.')
         current=self.observation(index)
-        history=self.actor_sequence(current.actors,np.arange(index-self.history_steps+1,index+1))
+        actors=self._actor_sequence(current.actors,np.arange(index-self.history_steps+1,index+1))
         nearby=self.maps.query(current.ego.position[:2],self.radius)
         rules={k:{'traffic_light_state':'UNKNOWN','traffic_light_id':None,
                   'speed_limit_mps':self.maps.speed_limit.get(k,0.0),
@@ -270,7 +265,13 @@ class ScenePipeline:
             if light.affects_ego:
                 for key in light.lane_ids:
                     if key in rules:rules[key].update(traffic_light_state=light.light_state,traffic_light_id=light.id)
-        return SceneRecord(self,index,current,history,nearby,self.route_lane_ids,rules,include_targets)
+        return SceneRecord(
+            scene=self, index=index, actors=actors, ego_state=current.ego_state,
+            static_objects=current.static_objects, navigation=current.navigation,
+            traffic_controls={'traffic_lights':current.traffic_lights,
+                              'traffic_signs':current.traffic_signs,'lane_rules':rules},
+            map_elements=nearby, route_lane_ids=self.route_lane_ids,
+            lane_rules=rules, include_targets=include_targets)
 
     def stationary_ids(self,end):
         """Dataset compatibility helper, based on parsed shared observations."""

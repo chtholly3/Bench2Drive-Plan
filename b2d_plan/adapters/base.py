@@ -47,27 +47,41 @@ class PlannerContext:
     def _lookup_lane_speed_limit(self,points):
         return self.record.maps.right_handed()._lookup_lane_speed_limit(points)
 
-    def selected_actors(self,limit=None):
-        actors=[a for a in self.record.frame_data.actors if a.actor_class!='ego_vehicle']
-        return sorted(actors,key=lambda a:a.distance)[:limit]
+    def selected_actor_indices(self, limit=None):
+        actors = self.record.actors
+        indices = [j for j in range(len(actors['ids'])) if j != actors['ego_index']]
+        return sorted(indices, key=lambda j: actors['distance'][j, -1])[:limit]
 
-    def pluto_agents(self,limit=64):
-        record=self.record;selected=[record.frame_data.ego]+self.selected_actors(limit)
-        history=record.history;future=record.actor_future() if record.include_targets else None
-        indices=[history.ids.index(a.id) for a in selected];n=len(indices);T=101
-        position=np.zeros((n,T,2));heading=np.zeros((n,T));velocity=np.zeros((n,T,2));shape=np.zeros((n,T,2));valid=np.zeros((n,T),bool)
-        for offset,sequence in [(0,history),(21,future)]:
-            if sequence is None:continue
-            count=sequence.position.shape[1];sl=slice(offset,offset+count)
-            # Invalid entries stay zero in the original world-RH feature cache.
-            position[:,sl]=reflect_xy(sequence.position[indices,:,:2]);heading[:,sl]=-sequence.heading[indices]
-            velocity[:,sl]=reflect_xy(sequence.velocity[indices,:,:2]);shape[:,sl]=sequence.size[indices][:,:,[1,0]]
-            valid[:,sl]=sequence.valid_mask[indices]
-        categories={'ego_vehicle':0,'vehicle':1,'pedestrian':2,'two_wheeler':3,'emergency_vehicle':4,'open_door_vehicle':5}
-        polygons=[Polygon(reflect_xy(a.vertices[[0,2,4,6],:2])) if len(a.vertices)>=8 else None for a in selected]
-        return {'position':position,'heading':heading,'velocity':velocity,'shape':shape,
-                'category':np.asarray([categories[a.semantic_category] for a in selected],dtype=np.int8),
-                'valid_mask':valid},['ego']+[a.id for a in selected[1:]],polygons
+    def pluto_agents(self, limit=64):
+        record = self.record
+        actors = record.actors
+        indices = [actors['ego_index']] + self.selected_actor_indices(limit)
+        future = record.actor_future() if record.include_targets else None
+        n, T = len(indices), 101
+        position = np.zeros((n, T, 2)); heading = np.zeros((n, T))
+        velocity = np.zeros((n, T, 2)); shape = np.zeros((n, T, 2))
+        valid = np.zeros((n, T), bool)
+        for offset, sequence in [(0, actors), (21, future)]:
+            if sequence is None:
+                continue
+            count = sequence['position'].shape[1]
+            sl = slice(offset, offset + count)
+            position[:, sl] = reflect_xy(sequence['position'][indices, :, :2])
+            heading[:, sl] = -sequence['heading'][indices]
+            velocity[:, sl] = reflect_xy(sequence['velocity'][indices, :, :2])
+            shape[:, sl] = sequence['size'][indices][:, :, [1, 0]]
+            valid[:, sl] = sequence['valid_mask'][indices]
+        categories = {'ego_vehicle': 0, 'vehicle': 1, 'pedestrian': 2,
+                      'two_wheeler': 3, 'emergency_vehicle': 4, 'open_door_vehicle': 5}
+        polygons = []
+        for j in indices:
+            vertices = actors['vertices'][j][-1]
+            polygons.append(Polygon(reflect_xy(vertices[[0, 2, 4, 6], :2]))
+                            if len(vertices) >= 8 else None)
+        return {'position': position, 'heading': heading, 'velocity': velocity,
+                'shape': shape, 'category': np.asarray(
+                    [categories[actors['category'][j]] for j in indices], dtype=np.int8),
+                'valid_mask': valid}, ['ego'] + [actors['ids'][j] for j in indices[1:]], polygons
 
     def get_static(self,index):
         items=[a for a in self.record.static_objects if a.actor_class=='traffic_sign' and a.distance<=self.radius]

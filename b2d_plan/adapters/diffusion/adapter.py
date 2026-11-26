@@ -16,36 +16,43 @@ class DiffusionPlannerAdapter(PlannerContext,DiffusionRecipe):
         return {k:self.tls_dict[v['traffic_light_state']] for k,v in self.record.lane_rules.items()
                 if v['traffic_light_id'] is not None}
 
-    def _agent_features(self,w2e):
-        record=self.record;rot=w2e[:3,:3];selected=self.selected_actors(self.agent_num)
-        past=np.zeros((self.agent_num,21,13),np.float32)
-        neighbor_future=np.zeros((self.agent_num,80,3),np.float32);neighbor_mask=np.ones((self.agent_num,80),bool)
-        ego_future=np.zeros((80,3),np.float32);ego_mask=np.ones(80,bool)
-        sequence=record.history
-        onehot={'emergency_vehicle':[1,0,0,0,0],'vehicle':[0,1,0,0,0],
-                'pedestrian':[0,0,1,0,0],'two_wheeler':[0,0,0,1,0],'open_door_vehicle':[0,0,0,0,1]}
-        def local(sequence,j,t):
-            point=np.array([sequence.position[j,t,0],-sequence.position[j,t,1],0,1],np.float32)
-            position=w2e@point;yaw=-float(sequence.heading[j,t])
-            direction=rot@np.array([np.cos(yaw),np.sin(yaw),0],np.float32)
-            angle=np.arctan2(direction[1],direction[0])
-            velocity=rot@np.array([sequence.speed[j,t]*math.cos(yaw),sequence.speed[j,t]*math.sin(yaw),0],np.float32)
-            return position,angle,velocity
-        for i,actor in enumerate(selected):
-            j=sequence.ids.index(actor.id)
-            for t in np.flatnonzero(sequence.valid_mask[j]):
-                p,h,v=local(sequence,j,t);a=sequence.observations[j][t]
-                past[i,t]=[p[0],p[1],np.cos(h),np.sin(h),v[0],v[1],a.size[1],a.size[0],*onehot[a.semantic_category]]
+    def _agent_features(self, w2e):
+        record = self.record; rot = w2e[:3, :3]
+        selected = self.selected_actor_indices(self.agent_num)
+        past = np.zeros((self.agent_num, 21, 13), np.float32)
+        neighbor_future = np.zeros((self.agent_num, 80, 3), np.float32)
+        neighbor_mask = np.ones((self.agent_num, 80), bool)
+        ego_future = np.zeros((80, 3), np.float32); ego_mask = np.ones(80, bool)
+        sequence = record.actors
+        onehot = {'emergency_vehicle': [1, 0, 0, 0, 0], 'vehicle': [0, 1, 0, 0, 0],
+                  'pedestrian': [0, 0, 1, 0, 0], 'two_wheeler': [0, 0, 0, 1, 0],
+                  'open_door_vehicle': [0, 0, 0, 0, 1]}
+        def local(sequence, j, t):
+            point = np.array([sequence['position'][j, t, 0], -sequence['position'][j, t, 1], 0, 1], np.float32)
+            position = w2e @ point; yaw = -float(sequence['heading'][j, t])
+            direction = rot @ np.array([np.cos(yaw), np.sin(yaw), 0], np.float32)
+            angle = np.arctan2(direction[1], direction[0])
+            velocity = rot @ np.array([sequence['speed'][j, t] * math.cos(yaw),
+                                       sequence['speed'][j, t] * math.sin(yaw), 0], np.float32)
+            return position, angle, velocity
+        for i, j in enumerate(selected):
+            for t in np.flatnonzero(sequence['valid_mask'][j]):
+                p, h, v = local(sequence, j, t)
+                size = sequence['size'][j, t]
+                category = sequence['category'][j]
+                past[i, t] = [p[0], p[1], np.cos(h), np.sin(h), v[0], v[1],
+                              size[1], size[0], *onehot[category]]
         if record.include_targets:
-            future=record.actor_future()
-            for i,actor in enumerate([record.frame_data.ego]+selected):
-                j=future.ids.index(actor.id)
-                for t in np.flatnonzero(future.valid_mask[j]):
-                    p,h,_=local(future,j,t)
-                    if i==0:ego_future[t]=[p[0],p[1],h];ego_mask[t]=False
-                    else:neighbor_future[i-1,t]=[p[0],p[1],h];neighbor_mask[i-1,t]=False
-        return past,{'ego_agent_future':ego_future,'ego_future_mask':ego_mask,
-                     'neighbor_agents_future':neighbor_future,'neighbor_future_mask':neighbor_mask}
+            future = record.actor_future()
+            for i, j in enumerate([sequence['ego_index']] + selected):
+                for t in np.flatnonzero(future['valid_mask'][j]):
+                    p, h, _ = local(future, j, t)
+                    if i == 0:
+                        ego_future[t] = [p[0], p[1], h]; ego_mask[t] = False
+                    else:
+                        neighbor_future[i - 1, t] = [p[0], p[1], h]; neighbor_mask[i - 1, t] = False
+        return past, {'ego_agent_future': ego_future, 'ego_future_mask': ego_mask,
+                      'neighbor_agents_future': neighbor_future, 'neighbor_future_mask': neighbor_mask}
 
     def _static_features(self,w2e):
         result=np.zeros((self.static_objects_num,10),np.float32);candidates=[];rot=w2e[:3,:3]
@@ -67,7 +74,7 @@ class DiffusionPlannerAdapter(PlannerContext,DiffusionRecipe):
         acceleration=rot@np.array([state['acceleration'][0],-state['acceleration'][1],0],np.float32)
         current=np.array([0,0,1,0,*velocity[:2],*acceleration[:2],state['steer'],-state['angular_velocity'][2]],np.float32)
         history,targets=self._agent_features(w2e)
-        lanes,speed,has_speed,route,route_speed,route_has_speed=self.get_map_features(record.index,reflect_xy(record.frame_data.ego.center[:2]),w2e)
+        lanes,speed,has_speed,route,route_speed,route_has_speed=self.get_map_features(record.index,reflect_xy(record.actors['center'][record.actors['ego_index'],-1,:2]),w2e)
         data={'ego_current_state':current,'neighbor_agents_past':history,'static_objects':self._static_features(w2e),
               'lanes':lanes,'lanes_speed_limit':speed,'lanes_has_speed_limit':has_speed,
               'route_lanes':route,'route_lanes_speed_limit':route_speed,'route_lanes_has_speed_limit':route_has_speed}

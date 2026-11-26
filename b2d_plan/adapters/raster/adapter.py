@@ -98,8 +98,8 @@ class RasterAdapter:
 
     def __call__(self, record):
         lib=raster_rgb if self.mode=='rgb' else raster_mask
-        a=record.frame_data.ego;nav=record.navigation
-        loc=a.position[:2];yaw=np.degrees(a.yaw);offset=self.raster_map.offset
+        actors=record.actors;j=actors['ego_index'];nav=record.navigation
+        loc=actors['position'][j,-1,:2];yaw=np.degrees(actors['heading'][j,-1]);offset=self.raster_map.offset
         transform=lib._get_warp_transform(loc,yaw,offset)
         def warp(image):
             if lib.check_map_size(image):image,m=lib.prune_map(loc,yaw,image,offset)

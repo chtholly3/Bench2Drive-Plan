@@ -18,20 +18,24 @@ class InstructDriverAdapter(PlannerContext, LanguageRecipe):
         self.predict_second=predict_second;self.raw_sample_interval=raw_sample_interval;self.accuracy=accuracy
 
     def _frame_scalars(self):
-        # Compatibility view used only by the retained text template. These are
-        # processed SceneFrame fields, not a raw annotation read.
-        frame=self.record.frame_data;a=frame.ego
-        return {'bounding_boxes':[{'location':a.position,'rotation':a.rotation_degrees,
-                                  'world_cord':a.vertices}],**frame.ego_state}
+        # Compatibility view for the text template, assembled from public fields.
+        actors = self.record.actors; j = actors['ego_index']
+        return {'bounding_boxes': [{'location': actors['position'][j, -1],
+                                   'rotation': actors['rotation_degrees'][j, -1],
+                                   'world_cord': actors['vertices'][j][-1]}],
+                **self.record.ego_state}
 
-    def get_agent_features(self,index):
+    def get_agent_features(self, index):
         categories=[];shapes=[];poses=[];velocities=[];predictions=[]
         names={'two_wheeler':'Bicycle','open_door_vehicle':'Vehicle with an open door',
                'emergency_vehicle':'Emergency vehicle','pedestrian':'Walker','vehicle':'Vehicle'}
-        for a in self.selected_actors(10):
-            categories.append(names[a.semantic_category]);shapes.append(reflect_xy(a.vertices[[0,2,6,4],:2]).tolist())
-            p=reflect_xy(a.position[:2]);v=reflect_xy(a.velocity[:2])
-            poses.append((p[0],p[1],-a.yaw));velocities.append(tuple(v));predictions.append((p+v*self.predict_second).tolist())
+        actors = self.record.actors
+        for j in self.selected_actor_indices(10):
+            categories.append(names[actors['category'][j]])
+            shapes.append(reflect_xy(actors['vertices'][j][-1][[0,2,6,4],:2]).tolist())
+            p=reflect_xy(actors['position'][j,-1,:2]);v=reflect_xy(actors['velocity'][j,-1,:2])
+            poses.append((p[0],p[1],-actors['heading'][j,-1]))
+            velocities.append(tuple(v));predictions.append((p+v*self.predict_second).tolist())
         return categories,shapes,poses,velocities,predictions
 
     def get_static(self,index):

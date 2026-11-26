@@ -15,7 +15,7 @@ class PlutoAdapter(PlannerContext, PlutoRecipe):
 
     def __call__(self, record):
         self.bind(record)
-        idx=record.index;ego=record.frame_data.ego;state_values=record.ego_state
+        idx=record.index;actors=record.actors;j=actors['ego_index'];state_values=record.ego_state
         pose=rh_pose(record);yaw=pose[2];yaw_rate=0.0
         if idx:
             previous=self.scene.observation(idx-1).ego
@@ -27,7 +27,7 @@ class PlutoAdapter(PlannerContext, PlutoRecipe):
         from b2d_plan.scene_pipeline.enums import TrafficLightStatusType
         self.tls={k:TrafficLightStatusType.RED for k,v in record.lane_rules.items()
                   if v['traffic_light_state']=='RED'}
-        xy=reflect_xy(ego.center[:2])
+        xy=reflect_xy(actors['center'][j,-1,:2])
         maps=self.get_map_features(xy)
         future=self.trajectory[idx:min(len(self.trajectory),idx+81)] if record.include_targets else []
         data={'current_state':state,'agent':agents,'agent_tokens':tokens,

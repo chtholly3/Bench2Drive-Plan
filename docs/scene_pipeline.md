@@ -20,7 +20,7 @@ scene = ScenePipeline.from_directory(
 )
 record = scene.frame(25, include_targets=True)
 
-history = record.actors
+actors = record.actors
 nearby_lane_ids = record.map_elements["lane_ids"]
 future_ego = record.targets()
 ```
@@ -29,12 +29,13 @@ Load a town's `MapStore` once and reuse it across routes. `ScenePipeline` manage
 one route; `frame(i)` constructs the scene for zero-based frame index `i`.
 The defaults are 21 history observations at 0.1-second intervals and a
 120-metre map query radius. Set `history_steps`, `frame_interval`, or `radius`
-in `ScenePipeline.from_directory(...)` when needed. Nearby map elements are
-selected by intersection with the square centred at the ego position, extending
-`radius` metres along each world XY axis.
+in `ScenePipeline.from_directory(...)` when needed. `record.map_elements`
+stores only the IDs of lanes/crosswalks intersecting the square extending
+`radius` metres from ego along each world XY axis. Their full geometry stays
+in the shared `MapStore`; this query does not copy or crop it.
 
 The default future horizon is 80 observations. Reading future labels requires
-`include_targets=True`. During offline training, the recorded ego trajectory
+`include_targets=True`. During offline preprocessing, the recorded ego trajectory
 also supplies the route when `route_world` is omitted.
 
 For inference, supply the planned route explicitly and disable future labels:
@@ -71,7 +72,6 @@ that its acceleration or angular velocity is expressed in world axes.
 | `ego_pose` | NumPy `[3]` | Current ego world `[x, y, yaw]`. |
 | `ego_state` | dictionary | Ego speed, sensor values and steering; detailed below. |
 | `actors` | dictionary of arrays/lists | Dynamic actor histories, including ego. |
-| `frame_data` | `SceneFrame` | Parsed current-frame actor and control-facility records. |
 | `static_objects` | list of `ActorState` | Current static objects. |
 | `navigation` | dictionary | Near/far commands and target positions. |
 | `map_elements` | dictionary of ID lists | Nearby `lane_ids` and `crosswalk_ids`. |
@@ -84,71 +84,76 @@ that its acceleration or angular velocity is expressed in world axes.
 town map into each frame. The preprocessing command saves adapter outputs,
 not the `SceneRecord` itself.
 
-### Dynamic actor histories
+### Actors: history and current state
 
-`record.actors` contains the following fields. `N` is the number of dynamic
+`record.actors` is the single dynamic-actor interface. `N` is the number of
 actors currently present, including ego; `H` is the history length. The default
-`H=21` includes the current observation as the last entry. Numerical history
-arrays currently use `float64`, validity masks use `bool`, and frame indices
-are integers. The adapter can cast features to its model's required dtype.
+`H=21` includes the current observation at time index `-1`. All time-dependent
+fields use the same actor and time indices. Actor IDs and class labels are
+stored once per actor, without a history dimension.
 
 | Key | Format | Meaning |
 |---|---|---|
 | `ids` | list, length `N` | Persistent actor IDs used for association. |
+| `ego_index` | integer | Row index of ego in these arrays. |
 | `position` | NumPy `[N, H, 3]` | World `[x, y, z]` actor locations. |
+| `center` | NumPy `[N, H, 3]` | World bounding-box centres; falls back to location if missing. |
 | `heading` | NumPy `[N, H]` | World yaw in radians. |
+| `rotation_degrees` | NumPy `[N, H, 3]` | Original annotation rotation vectors in degrees. |
 | `velocity` | NumPy `[N, H, 3]` | Planar velocity derived from annotated speed and yaw; z is zero. |
 | `speed` | NumPy `[N, H]` | Annotated scalar speed. |
 | `acceleration` | NumPy `[N, H, 3]` | Backward velocity differences between adjacent valid observations. |
 | `size` | NumPy `[N, H, 3]` | Full box dimensions `[length, width, height]`, twice the annotated extent. |
+| `vertices` | nested list `[N][H]` | Each valid entry is a world-coordinate NumPy `[V, 3]` box, normally eight vertices; `None` when missing. |
+| `distance` | NumPy `[N, H]` | Annotated distance at that observation, or distance from its ego position if missing. |
+| `is_static` | boolean NumPy `[N, H]` | Whether the original annotation state explicitly equals `static`. |
 | `valid_mask` | boolean NumPy `[N, H]` | Whether the actor exists at each history index. |
-| `category` | list, length `N` | Current semantic categories. |
-| `actor_class` | list, length `N` | Current annotation classes. |
-| `type_id` | list, length `N` | Current original simulator type IDs. |
+| `category` | list, length `N` | Semantic category of each actor. |
+| `actor_class` | list, length `N` | Original annotation class of each actor. |
+| `type_id` | list, length `N` | Original simulator type ID of each actor. |
 | `frame_indices` | NumPy `[H]` | History indices in chronological order. |
 | `coordinate_frame` | string | `carla_world_lh`. |
 | `heading_unit` | string | `radians`. |
 
-The shared pipeline does not apply a distance or actor-count cap. It associates
-all currently present dynamic actor IDs across history. Previously observed
-actors that have disappeared from the current frame are not added to this
-array. Missing and out-of-range observations are zero-filled with a false
-`valid_mask`; adapters must use the mask rather than interpret those zeros as
-valid positions. Acceleration is zero when an adjacent valid velocity pair is
-unavailable, including at the first history entry.
+Numerical arrays use `float64`, masks and flags use `bool`, and frame indices
+are integers. The adapter can cast these to its model's required dtype.
+For example:
 
-`record.history` exposes the same history as an `ActorSequence`, with additional
-`current` and `observations` fields. `current[j]` is the current `ActorState`;
-`observations[j][t]` is its historical `ActorState`, or `None` when missing.
-Its array attributes use the same shapes as the dictionary above.
+```python
+actors = record.actors
+j = actors["ego_index"]
+ego_position = actors["position"][j, -1]       # current world position
+current_category = actors["category"][j]
+actor_history = actors["position"][j]          # all H observations
+current_box = actors["vertices"][j][-1]
+```
+
+The shared pipeline does not apply a distance or actor-count cap. It associates
+all currently present dynamic actor IDs across history. Actors that have
+disappeared from the current frame are not added to this array. Missing and
+out-of-range observations have zero-filled numeric fields, `None`
+box vertices, and a false `valid_mask`. Acceleration is zero when an
+adjacent valid velocity pair is unavailable, including at the first history
+entry. `is_static` is not inferred from zero speed.
 
 Semantic categories are `ego_vehicle`, `vehicle`, `pedestrian`, `two_wheeler`,
 `emergency_vehicle`, `open_door_vehicle`, and `static_object`. Static objects
-are supplied separately. Model-specific class IDs, filtering, ordering and
-capacity limits belong in the adapter.
+are supplied separately.
 
-### Current actors and static objects
+### Static objects
 
-`record.frame_data` contains `ego`, `actors`, `static_objects`, `traffic_lights`,
-`traffic_signs`, `ego_state`, `navigation`, `index`, and `by_id`.
-`actors` includes ego; `by_id` maps dynamic actor IDs to current `ActorState`s.
-
-An `ActorState` exposes:
+`record.static_objects` contains current `ActorState` objects. Their fields are:
 
 | Field | Format | Meaning |
 |---|---|---|
 | `id`, `actor_class`, `type_id`, `semantic_category` | scalar/string | Identity and classification. |
-| `position` | NumPy `[3]` | Original actor location. |
-| `center` | NumPy `[3]` | Annotated box centre; falls back to location if missing. |
-| `yaw` | float | Yaw in radians. |
-| `rotation_degrees` | NumPy `[3]` | Original rotation vector in degrees. |
+| `position`, `center` | NumPy `[3]` | World location and annotated box centre. |
+| `yaw`, `rotation_degrees` | float, NumPy `[3]` | Yaw in radians and original rotation vector in degrees. |
 | `speed`, `velocity` | float, NumPy `[3]` | Annotated speed and derived world velocity. |
 | `size` | NumPy `[3]` | Full box dimensions `[length, width, height]`. |
-| `vertices` | NumPy `[V, 3]` or empty array | Original world box vertices, normally eight. |
+| `vertices` | NumPy `[V, 3]` or empty array | World box vertices, normally eight. |
 | `distance` | float | Annotated distance, or distance from ego if missing. |
 | `is_static` | boolean | Whether the annotation state explicitly equals `static`. |
-
-`is_static` reflects that annotation field; it is not inferred from zero speed.
 
 ### Ego state and navigation
 
@@ -240,9 +245,10 @@ map processing; light states are updated for each frame.
 valid pose; the mask remains false. With no valid future observations, values
 are zero. The adapter converts these poses to its model's output convention.
 
-For other actors, `record.actor_future(steps=80)` returns an `ActorSequence`
-with the same IDs as the current dynamic actors and arrays shaped `[N, T, ...]`.
-Both future methods require `include_targets=True`.
+For all current actors, `record.actor_future(steps=80)` returns a dictionary
+with the same fields and actor order as `record.actors`, using future time
+indices and arrays shaped `[N, T, ...]`. IDs and class labels remain per-actor
+lists. Invalid future states follow the same zero/`None` conventions. Both future methods require `include_targets=True`.
 
 ## Adapter outputs
 
