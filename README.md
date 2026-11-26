@@ -177,6 +177,8 @@ in [`evaluation/bench2drive`](evaluation/bench2drive).
 | BEV-RGB | [agent.py](evaluation/bench2drive/bev_rgb/agent.py) | [YAML](evaluation/bench2drive/configs/bev_rgb.yaml) |
 | BEV-Mask | [agent.py](evaluation/bench2drive/bev_mask/agent.py) | [YAML](evaluation/bench2drive/configs/bev_mask.yaml) |
 
-## Acknowledgements
+## License
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party code attribution.
+Our original code and assets are licensed under
+[CC BY-NC-ND 4.0](LICENSE). Third-party code retains its respective licenses;
+see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution.
