@@ -1,10 +1,12 @@
 # Scene pipeline reference
 
 The scene pipeline extracts shared ground-truth information from Bench2Drive
-annotations and maps. For each frame it returns a `SceneRecord`, which an
-adapter converts into model inputs and training targets.
+annotations and maps. Each `SceneRecord` contains the actor states, map element
+IDs, navigation information and traffic controls for one frame.
 
-## Use the pipeline
+## Usage
+
+### Read a recorded route
 
 ```python
 from b2d_plan.scene_pipeline import MapStore, ScenePipeline
@@ -25,44 +27,53 @@ nearby_lane_ids = record.map_elements["lane_ids"]
 future_ego = record.targets()
 ```
 
-Load a town's `MapStore` once and reuse it across routes. `ScenePipeline` manages
-one route; `frame(i)` constructs the scene for zero-based frame index `i`.
-The defaults are 21 history observations at 0.1-second intervals and a
-120-metre map query radius. Set `history_steps`, `frame_interval`, or `radius`
-in `ScenePipeline.from_directory(...)` when needed. `record.map_elements`
-stores only the IDs of lanes/crosswalks intersecting the square extending
-`radius` metres from ego along each world XY axis. Their full geometry stays
-in the shared `MapStore`; this query does not copy or crop it.
+`MapStore` holds one town's geometry and spatial indexes and can be reused
+across routes. `ScenePipeline.from_directory()` reads the `anno/*.json.gz`
+files under a single route directory, sorted by frame number. `frame(i)` uses
+a zero-based index into this sequence.
 
-The default future horizon is 80 observations. Reading future labels requires
-`include_targets=True`. During offline preprocessing, the recorded ego trajectory
-also supplies the route when `route_world` is omitted.
+| Setting | Default | Meaning |
+|---|---|---|
+| `history_steps` | 21 | Current observation and 20 preceding observations. |
+| `frame_interval` | 0.1 seconds | Time between recorded observations. |
+| `radius` | 120 metres | Half-width of the square used to query nearby map elements. |
 
-For inference, supply the planned route explicitly and disable future labels:
+These settings are arguments to `ScenePipeline.from_directory()` and
+`ScenePipeline()`.
+
+`route_world` supplies the planned route as world XY points, with shape
+`[R, 2]`, or `[R, 3]` when yaw is included. During offline preprocessing,
+omitting it uses the recorded ego trajectory to identify the route's lanes.
+
+### Use observations held in memory
+
+For an online agent, supply its observed annotation dictionaries and planned
+route:
 
 ```python
-scene = ScenePipeline.from_directory(
-    route_directory, maps, route_world=planned_route_world,
+scene = ScenePipeline(
+    observed_frames, maps,
+    scenario_name="route_name",
+    route_world=planned_route_world,
 )
-record = scene.frame(i, include_targets=False)
+record = scene.frame(len(observed_frames) - 1, include_targets=False)
 ```
 
-`planned_route_world` is a NumPy array `[R, 2]` of world XY points, optionally
-`[R, 3]` with yaw. For an agent holding observed annotation dictionaries in
-memory, use `ScenePipeline(observed_frames, maps, scenario_name="route_name",
-route_world=planned_route_world)` and request the latest observed frame.
+`observed_frames` is a chronological list of annotation dictionaries through
+the current frame. `planned_route_world` uses the world-coordinate route
+format described above.
 
 ## Coordinates and units
 
-Positions, map geometry, route/navigation XY, actor velocity and derived actor
-acceleration use CARLA's **left-handed world axes**. Positions and box sizes
-are in metres, speed is in m/s, and actor yaw is CARLA yaw in radians.
-`rotation_degrees` retains the original degree-valued rotation vector.
+Scene positions, bounding-box vertices, map geometry and navigation targets
+use CARLA's **left-handed world coordinates**, in metres. Actor heading is
+world yaw in radians; `rotation_degrees` is `[pitch, roll, yaw]` in degrees.
+Actor velocity and velocity-derived acceleration use world axes, in m/s and
+m/s² respectively. Box dimensions are `[length, width, height]`, in metres.
 
-The adapter performs any handedness change, transformation into the current
-ego frame, angle conversion, and normalization required by its model. The
-`ego_state` sensor fields retain their annotation conventions; do not assume
-that its acceleration or angular velocity is expressed in world axes.
+The IMU measurements in `ego_state` use sensor axes aligned with the ego
+vehicle: X forward, Y right, Z up. Its compass angle is measured clockwise
+from north, which CARLA defines as negative world Y.
 
 ## SceneRecord fields
 
@@ -70,54 +81,71 @@ that its acceleration or angular velocity is expressed in world axes.
 |---|---|---|
 | `index` | integer | Current frame index. |
 | `ego_pose` | NumPy `[3]` | Current ego world `[x, y, yaw]`. |
-| `ego_state` | dictionary | Ego speed, sensor values and steering; detailed below. |
+| `ego_state` | dictionary | Ego speed, IMU measurements and steering. |
 | `actors` | dictionary of arrays/lists | Dynamic actor histories, including ego. |
 | `static_objects` | list of `ActorState` | Current static objects. |
-| `navigation` | dictionary | Near/far commands and target positions. |
+| `navigation` | dictionary | Near/far navigation commands and target positions. |
 | `map_elements` | dictionary of ID lists | Nearby `lane_ids` and `crosswalk_ids`. |
 | `maps` | shared `MapStore` | Town geometry, topology, speed limits and spatial indexes. |
-| `route_lane_ids` | list of lane IDs | Route-associated lane sequence. |
-| `lane_rules` | dictionary indexed by lane ID | Associated light state and speed limit. |
-| `traffic_controls` | dictionary | Traffic lights, signs and `lane_rules`. |
+| `route_lane_ids` | list of lane IDs | Ordered lane sequence along the route. |
+| `traffic_controls` | dictionary | `traffic_lights`, `traffic_signs` and `lane_rules`. |
+| `lane_rules` | dictionary indexed by lane ID | Per-frame traffic-light and speed-limit information. |
 
-`SceneRecord` references its map and route context; it does not copy the full
-town map into each frame. The preprocessing command saves adapter outputs,
-not the `SceneRecord` itself.
+### Ego pose
 
-### Actors: history and current state
+`record.ego_pose` is `[x, y, yaw]`: the current world position and heading of
+the ego actor. XY is in metres and yaw is in radians.
 
-`record.actors` is the single dynamic-actor interface. `N` is the number of
-actors currently present, including ego; `H` is the history length. The default
-`H=21` includes the current observation at time index `-1`. All time-dependent
-fields use the same actor and time indices. Actor IDs and class labels are
-stored once per actor, without a history dimension.
+### Ego state
+
+`record.ego_state` provides these current-frame values:
+
+| Key | Format | Source and meaning |
+|---|---|---|
+| `speed` | scalar, m/s | Forward speed reported by the Bench2Drive speedometer. |
+| `acceleration` | NumPy `[3]`, m/s² | IMU accelerometer reading along sensor X, Y and Z, including gravity. |
+| `angular_velocity` | NumPy `[3]`, rad/s | IMU gyroscope reading about sensor X, Y and Z. |
+| `theta` | scalar, radians | IMU compass angle: 0 at north (negative world Y), π/2 at east (positive world X). |
+| `steer` | scalar in `[-1, 1]` | Normalized vehicle steering command; positive values steer right. |
+
+Bench2Drive mounts the IMU with zero roll, pitch and yaw relative to the
+vehicle, so its axes align with the vehicle's forward/right/up axes. The
+accelerometer reports approximately `[0, 0, 9.81]` when level and stationary.
+
+### Actors
+
+`record.actors` contains `N` dynamic actors present in the current frame,
+including ego. Their histories are aligned by actor ID over `H` observations;
+the default `H=21` includes the current observation at time index `-1`.
+Actor IDs and class labels are stored once per actor.
 
 | Key | Format | Meaning |
 |---|---|---|
 | `ids` | list, length `N` | Persistent actor IDs used for association. |
 | `ego_index` | integer | Row index of ego in these arrays. |
-| `position` | NumPy `[N, H, 3]` | World `[x, y, z]` actor locations. |
-| `center` | NumPy `[N, H, 3]` | World bounding-box centres; falls back to location if missing. |
+| `position` | NumPy `[N, H, 3]` | World `[x, y, z]` locations. |
+| `center` | NumPy `[N, H, 3]` | World bounding-box centres. |
 | `heading` | NumPy `[N, H]` | World yaw in radians. |
-| `rotation_degrees` | NumPy `[N, H, 3]` | Original annotation rotation vectors in degrees. |
-| `velocity` | NumPy `[N, H, 3]` | Planar velocity derived from annotated speed and yaw; z is zero. |
-| `speed` | NumPy `[N, H]` | Annotated scalar speed. |
-| `acceleration` | NumPy `[N, H, 3]` | Backward velocity differences between adjacent valid observations. |
+| `rotation_degrees` | NumPy `[N, H, 3]` | Annotation rotations `[pitch, roll, yaw]` in degrees. |
+| `velocity` | NumPy `[N, H, 3]` | Planar velocity constructed from annotated speed and yaw, with Z set to zero. |
+| `speed` | NumPy `[N, H]` | Annotated scalar speed in m/s. |
+| `acceleration` | NumPy `[N, H, 3]` | Adjacent world-velocity differences divided by the observation interval. |
 | `size` | NumPy `[N, H, 3]` | Full box dimensions `[length, width, height]`, twice the annotated extent. |
-| `vertices` | nested list `[N][H]` | Each valid entry is a world-coordinate NumPy `[V, 3]` box, normally eight vertices; `None` when missing. |
-| `distance` | NumPy `[N, H]` | Annotated distance at that observation, or distance from its ego position if missing. |
-| `is_static` | boolean NumPy `[N, H]` | Whether the original annotation state explicitly equals `static`. |
-| `valid_mask` | boolean NumPy `[N, H]` | Whether the actor exists at each history index. |
-| `category` | list, length `N` | Semantic category of each actor. |
-| `actor_class` | list, length `N` | Original annotation class of each actor. |
-| `type_id` | list, length `N` | Original simulator type ID of each actor. |
+| `vertices` | nested list `[N][H]` | Each valid entry is a world-coordinate NumPy `[V, 3]` box, normally eight vertices. |
+| `distance` | NumPy `[N, H]` | Distance from the ego vehicle at that observation, in metres. |
+| `is_static` | boolean NumPy `[N, H]` | Whether the annotation state equals `static`. |
+| `valid_mask` | boolean NumPy `[N, H]` | Whether the actor is present at each history index. |
+| `category` | list, length `N` | Semantic labels such as `vehicle`, `pedestrian` and `two_wheeler`. |
+| `actor_class` | list, length `N` | Original annotation classes, such as `vehicle` and `walker`. |
+| `type_id` | list, length `N` | Original simulator type IDs, such as a vehicle blueprint name. |
 | `frame_indices` | NumPy `[H]` | History indices in chronological order. |
 | `coordinate_frame` | string | `carla_world_lh`. |
 | `heading_unit` | string | `radians`. |
 
 Numerical arrays use `float64`, masks and flags use `bool`, and frame indices
-are integers. The adapter can cast these to its model's required dtype.
-For example:
+are integers. Missing history entries have zero numeric values, `None` box
+vertices and a false `valid_mask`. Acceleration is zero where an adjacent
+valid velocity pair is unavailable, including the first history entry.
 
 ```python
 actors = record.actors
@@ -128,65 +156,60 @@ actor_history = actors["position"][j]          # all H observations
 current_box = actors["vertices"][j][-1]
 ```
 
-The shared pipeline does not apply a distance or actor-count cap. It associates
-all currently present dynamic actor IDs across history. Actors that have
-disappeared from the current frame are not added to this array. Missing and
-out-of-range observations have zero-filled numeric fields, `None`
-box vertices, and a false `valid_mask`. Acceleration is zero when an
-adjacent valid velocity pair is unavailable, including at the first history
-entry. `is_static` is not inferred from zero speed.
-
-Semantic categories are `ego_vehicle`, `vehicle`, `pedestrian`, `two_wheeler`,
-`emergency_vehicle`, `open_door_vehicle`, and `static_object`. Static objects
-are supplied separately.
+Semantic categories for dynamic actors are `ego_vehicle`, `vehicle`,
+`pedestrian`, `two_wheeler`, `emergency_vehicle` and `open_door_vehicle`.
+For example, an actor with annotation class `walker` has category
+`pedestrian`; an ambulance has class `vehicle` and category `emergency_vehicle`.
 
 ### Static objects
 
-`record.static_objects` contains current `ActorState` objects. Their fields are:
+`record.static_objects` contains current `ActorState` objects with these fields:
 
 | Field | Format | Meaning |
 |---|---|---|
-| `id`, `actor_class`, `type_id`, `semantic_category` | scalar/string | Identity and classification. |
+| `id` | scalar | Actor identifier. |
+| `actor_class` | string | Original annotation class. |
+| `type_id` | string | Simulator type ID. |
+| `semantic_category` | string | Semantic category, `static_object`. |
 | `position`, `center` | NumPy `[3]` | World location and annotated box centre. |
-| `yaw`, `rotation_degrees` | float, NumPy `[3]` | Yaw in radians and original rotation vector in degrees. |
-| `speed`, `velocity` | float, NumPy `[3]` | Annotated speed and derived world velocity. |
+| `yaw` | float | World yaw in radians. |
+| `rotation_degrees` | NumPy `[3]` | Annotation rotation `[pitch, roll, yaw]` in degrees. |
+| `speed`, `velocity` | scalar, NumPy `[3]` | Annotated speed and derived world velocity, in m/s. |
 | `size` | NumPy `[3]` | Full box dimensions `[length, width, height]`. |
-| `vertices` | NumPy `[V, 3]` or empty array | World box vertices, normally eight. |
-| `distance` | float | Annotated distance, or distance from ego if missing. |
-| `is_static` | boolean | Whether the annotation state explicitly equals `static`. |
+| `vertices` | NumPy `[V, 3]` | World box vertices, normally eight. |
+| `distance` | scalar | Distance from ego, in metres. |
+| `is_static` | boolean | Whether the annotation state equals `static`. |
 
-### Ego state and navigation
+### Navigation
 
-`record.ego_state` has `speed` (scalar), `acceleration` (`[3]`), `steer` (scalar),
-`angular_velocity` (`[3]`), and `theta` (scalar). Sensor fields are copied from
-the annotation without coordinate conversion. Missing fields are filled with
-zeros; speed falls back to the current ego actor's annotated speed.
+`record.navigation` contains the near and far navigation targets and their
+associated command IDs:
 
-`record.navigation` retains the available annotation fields:
+| Key | Format | Meaning |
+|---|---|---|
+| `command_near` | integer | Navigation command at the near target. |
+| `command_far` | integer | Navigation command at the far target. |
+| `x_command_near`, `y_command_near` | scalars | Near target in world XY, in metres. |
+| `x_command_far`, `y_command_far` | scalars | Far target in world XY, in metres. |
 
-- `command_near`, `command_far`: original navigation command IDs.
-- `x_command_near`, `y_command_near`: near target in world XY.
-- `x_command_far`, `y_command_far`: far target in world XY.
+### Map
 
-Absent navigation fields are omitted. Command remapping, embedding and route
-feature construction are handled by the adapter.
-
-### Maps and route
-
-Lane IDs are `(road_id, lane_id)` tuples. Crosswalk IDs are
+`record.maps` references the shared town `MapStore`. Lane IDs are
+`(road_id, lane_id)` tuples; crosswalk IDs are
 `(road_id, "Trigger_Volumes", section_id)` tuples.
 
 | MapStore field | Format | Meaning |
 |---|---|---|
-| `lane_info[id]` | list of three Shapely `LineString`s | Centreline, left boundary and right boundary. |
+| `lane_info[id]` | three Shapely `LineString`s | Centreline, left boundary and right boundary. |
 | `next_lane[id]` | list of lane IDs | Successor topology. |
 | `crs_info[id]` | Shapely `Polygon` | Crosswalk geometry. |
 | `lane_polygons[id]` | Shapely polygon geometry | Lane area constructed from its boundaries. |
-| `speed_limit[id]` | float | Lane speed limit in m/s. |
-| `has_speed_limit[id]` | boolean | Whether the lane has a valid speed-limit value. |
+| `speed_limit[id]` | scalar, m/s | Lane speed limit. |
+| `has_speed_limit[id]` | boolean | Whether a speed-limit value is available. |
 
-Use `record.map_elements` to select nearby IDs, then retrieve geometry from
-`record.maps`. For example:
+`record.map_elements` contains nearby `lane_ids` and `crosswalk_ids`. These
+are the IDs of polygons intersecting the world-axis-aligned square centred
+at ego, with half-width `radius`.
 
 ```python
 for lane_id in record.map_elements["lane_ids"]:
@@ -195,82 +218,86 @@ for lane_id in record.map_elements["lane_ids"]:
     successors = record.maps.next_lane.get(lane_id, [])
 ```
 
-`maps.query(xy, radius)` returns nearby lane/crosswalk IDs;
-`maps.containing_lanes(xy)` returns lane IDs containing a world XY point.
-STRtrees provide the spatial queries. Cropping, resampling and any conversion
-to model map tokens remain adapter-specific.
+`maps.query(xy, radius)` queries nearby IDs using the spatial indexes.
+`maps.containing_lanes(xy)` returns the IDs of lane polygons containing a point.
 
-### Traffic lights, signs and lane information
+### Route lane sequence
 
-`record.traffic_controls` contains `traffic_lights`, `traffic_signs`, and
-`lane_rules`. Lights/signs are lists of `TrafficControl` objects with these fields:
+`record.route_lane_ids` is the ordered lane-ID sequence associated with
+`route_world`. The pipeline identifies these lanes by matching route points
+to lane polygons and their successor topology.
+
+### Traffic lights
+
+`record.traffic_controls["traffic_lights"]` is a list of `TrafficControl`
+objects:
 
 | Field | Format | Meaning |
 |---|---|---|
-| `id`, `kind`, `type_id` | scalar/string | Facility identity and type. |
-| `position`, `yaw`, `vertices` | `[3]`, float, `[V, 3]` | World location, yaw in radians and box vertices. |
-| `trigger_center`, `trigger_yaw`, `trigger_extent` | `[3]`, float, `[3]` | Trigger volume centre, yaw in radians and half-dimensions. |
-| `affects_ego` | boolean | Original annotation flag. |
-| `light_state` | string | `RED`, `GREEN`, `YELLOW`, or `UNKNOWN`. |
-| `raw_state` | integer | Original light-state code: 0 red, 1 green, 2 yellow, 3 unknown. |
-| `lane_ids` | tuple of lane IDs | Lanes containing the light's trigger centre. |
+| `id`, `kind`, `type_id` | scalar/string | Identifier, `traffic_light`, and simulator type ID. |
+| `position`, `yaw`, `vertices` | `[3]`, float, `[V, 3]` | World position, yaw in radians and box vertices. |
+| `trigger_center`, `trigger_yaw`, `trigger_extent` | `[3]`, float, `[3]` | World trigger centre, yaw in radians, and half-dimensions in metres. |
+| `affects_ego` | boolean | Annotation flag indicating relevance to ego. |
+| `light_state` | string | `RED`, `GREEN`, `YELLOW` or `UNKNOWN`. |
+| `raw_state` | integer | Annotation code: 0 red, 1 green, 2 yellow, 3 unknown. |
+| `lane_ids` | tuple of lane IDs | Lane polygons containing the trigger centre. |
 
-Sign records use the default unknown light state. `record.lane_rules[lane_id]`
-contains:
+### Traffic signs
+
+`record.traffic_controls["traffic_signs"]` is a list of `TrafficControl`
+objects. The geometric fields have the same formats as the light records:
+
+| Field | Meaning |
+|---|---|
+| `id`, `kind`, `type_id` | Identifier, `traffic_sign`, and simulator type ID. |
+| `position`, `yaw`, `vertices` | World position, yaw in radians and box vertices. |
+| `trigger_center`, `trigger_yaw`, `trigger_extent` | Trigger geometry in world coordinates. |
+| `affects_ego` | Annotation relevance flag. |
+
+### Lane rules
+
+`record.lane_rules[lane_id]` contains the current light association and speed
+limit for each nearby lane. The same dictionary is available as
+`record.traffic_controls["lane_rules"]`.
 
 ```python
 {
-    "traffic_light_state": "RED",  # UNKNOWN if not associated
-    "traffic_light_id": 123,       # None if not associated
-    "speed_limit_mps": 8.33,       # 0.0 if unavailable
+    "traffic_light_state": "RED",  # RED / GREEN / YELLOW / UNKNOWN
+    "traffic_light_id": 123,       # None when unassociated
+    "speed_limit_mps": 8.33,
     "has_speed_limit": True,
 }
 ```
 
-The light association uses trigger-centre containment and the `affects_ego`
-flag. It does not infer right-of-way. Speed limits are associated once during
-map processing; light states are updated for each frame.
+Light associations use the trigger centre's lane containment and the
+`affects_ego` flag. Speed limits come from the town's speed-limit records.
 
 ## Future supervision
 
-`record.targets(steps=80)` returns the ego future in world coordinates:
+Set `include_targets=True` when constructing the frame to access future labels.
+The default horizon is 80 observations, or 8 seconds at the default interval.
+
+### Ego trajectory
+
+`record.targets(steps=80)` returns:
 
 | Key | Format | Meaning |
 |---|---|---|
-| `trajectory` | NumPy `[T, 3]` | Future `[x, y, yaw]`, starting one observation after the current frame. |
+| `trajectory` | NumPy `[T, 3]` | World `[x, y, yaw]`, starting one observation after the current frame. |
 | `valid_mask` | boolean NumPy `[T]` | Whether each future observation exists. |
 | `coordinate_frame` | string | `carla_world_lh`. |
 
-`T` is the requested number of steps. Missing tail positions repeat the last
-valid pose; the mask remains false. With no valid future observations, values
-are zero. The adapter converts these poses to its model's output convention.
+Missing tail positions repeat the last valid pose and retain a false mask.
+When the whole horizon is unavailable, positions and headings are zero.
 
-For all current actors, `record.actor_future(steps=80)` returns a dictionary
-with the same fields and actor order as `record.actors`, using future time
-indices and arrays shaped `[N, T, ...]`. IDs and class labels remain per-actor
-lists. Invalid future states follow the same zero/`None` conventions. Both future methods require `include_targets=True`.
+### Actor trajectories
 
-## Adapter outputs
+`record.actor_future(steps=80)` returns a dictionary with the same fields and
+actor order as `record.actors`. Temporal arrays use shape `[N, T, ...]`; IDs
+and class labels remain per-actor lists. Missing observations have zero
+numeric fields, `None` vertices and a false mask.
 
-The registered adapter receives a `SceneRecord` and returns:
+## Original annotation
 
-```python
-{
-    "inputs": model_inputs,
-    "targets": training_targets,
-    "format": "my_planner",
-}
-```
-
-The dictionary contents are model-specific. Put observations in `inputs` and
-future supervision in `targets`. For inference, return an empty `targets`
-dictionary and do not read future observations. The preprocessing command
-adds the route name, frame index and cache-format version before saving. By
-default, samples are saved as PKL. An adapter may implement
-`save_sample(sample, path)` and return the actual saved path to select its own
-storage format. The BEV adapters use this hook to save compressed uint8 NPZ
-rasters and targets; training restores the original float32 model inputs.
-
-For fields outside this reference, `record.raw_annotation()` returns the
-current original annotation through the pipeline's cached reader. The five
-included adapters use the structured fields described above.
+`record.raw_annotation()` returns the current frame's original annotation
+dictionary, including fields beyond the structured interface described above.
